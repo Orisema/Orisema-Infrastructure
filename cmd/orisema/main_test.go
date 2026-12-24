@@ -600,12 +600,12 @@ case "$1 $2" in
     else
       id=container-123 image=nginx:old status=running running=true health=
     fi
-    printf '[{"Id":"%%s","Name":"%%s","State":{"Status":"%%s","Running":%%s%%s},"Config":{"Image":"%%s","Env":["APP_MODE=laboratory"],"Labels":{"dev.orisema.managed":"true","dev.orisema.app":"demo","dev.orisema.service":"web","dev.orisema.public-env.names":"APP_MODE","dev.orisema.public-env.hash":"%s","dev.orisema.secret.token":"podman:%s","dev.orisema.network.private":"podman:%s:bridge"},"Healthcheck":{"Test":["CMD-SHELL","nginx -t"],"Interval":30000000000,"Timeout":5000000000,"Retries":3}},"HostConfig":{"PortBindings":{},"RestartPolicy":{"Name":"no","MaximumRetryCount":0}},"NetworkSettings":{"Networks":{"demo-private":{}}}}]\n' "$id" "$4" "$status" "$running" "$health" "$image" ;;
+    printf '[{"Id":"%%s","Name":"%%s","State":{"Status":"%%s","Running":%%s%%s},"Config":{"Image":"%%s","Env":["APP_MODE=laboratory"],"Labels":{"dev.orisema.managed":"true","dev.orisema.app":"demo","dev.orisema.service":"web","dev.orisema.public-env.names":"APP_MODE","dev.orisema.public-env.hash":"%s","dev.orisema.secret.token":"podman:%s","dev.orisema.network.private":"podman:%s:bridge"},"Healthcheck":{"Test":["CMD-SHELL","nginx -t"],"Interval":30000000000,"Timeout":5000000000,"Retries":3}},"HostConfig":{"PortBindings":{},"RestartPolicy":{"Name":"no","MaximumRetryCount":0}},"NetworkSettings":{"Networks":{"demo-private":{"NetworkID":"%s"}}}}]\n' "$id" "$4" "$status" "$running" "$health" "$image" ;;
   "stop orisema-demo-web"|"rename orisema-demo-web") ;;
   "run --detach") touch %q; printf 'candidate-configured-456\n' ;;
   *) exit 91 ;;
 esac
-`, identityChanged, secretID, networkID, candidateCreated, candidateCreated, candidateCreated, environmentDigest, secretID, networkID, candidateCreated)
+`, identityChanged, secretID, networkID, candidateCreated, candidateCreated, candidateCreated, environmentDigest, secretID, networkID, networkID, candidateCreated)
 	if err := os.WriteFile(podmanPath, []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}

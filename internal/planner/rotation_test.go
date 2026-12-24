@@ -10,12 +10,13 @@ import (
 	"testing"
 
 	"github.com/Orisema/Orisema-Infrastructure/internal/manifest"
+	"github.com/Orisema/Orisema-Infrastructure/internal/networks"
 	"github.com/Orisema/Orisema-Infrastructure/internal/runtime"
 	"github.com/Orisema/Orisema-Infrastructure/internal/secrets"
 )
 
 func TestRotationEligibility(t *testing.T) {
-	for _, tc := range []string{"single", "unchanged sibling", "legacy", "renamed", "target", "file", "missing", "removed", "multiple", "services", "image", "health", "restart", "ports", "network", "environment", "ownership", "empty ID", "invalid old", "invalid new", "ambiguous", "inconsistent inspect", "extra evidence", "same identity"} {
+	for _, tc := range []string{"single", "unchanged sibling", "legacy", "renamed", "target", "file", "missing", "removed", "multiple", "services", "image", "health", "restart", "ports", "network", "matching network ID", "changed network ID", "missing network ID", "environment", "ownership", "empty ID", "invalid old", "invalid new", "ambiguous", "inconsistent inspect", "extra evidence", "same identity"} {
 		t.Run(tc, func(t *testing.T) {
 			old, newID := strings.Repeat("a", 25), strings.Repeat("b", 25)
 			svc := manifest.Service{Name: "web", Image: "nginx:1", Healthcheck: &manifest.Healthcheck{Command: "true", Interval: "30s", Timeout: "5s", Retries: 3}, Secrets: []manifest.SecretBinding{{Name: "token", Target: "key"}}}
@@ -29,7 +30,21 @@ func TestRotationEligibility(t *testing.T) {
 			labels := map[string]string{"dev.orisema.managed": "true", "dev.orisema.app": "demo", "dev.orisema.service": "web", "dev.orisema.secret.key": "podman:" + old, runtime.SecretBindingPrefix + "key": "podman:token"}
 			item.Config.Labels = labels
 			existing := []runtime.Container{{Names: []string{"orisema-demo-web"}}}
+			var resolvedNetworks map[string][]networks.ResolvedBinding
 			switch tc {
+			case "matching network ID", "changed network ID", "missing network ID":
+				binding := networks.ResolvedBinding{Name: "private", Provider: networks.ProviderPodman, Locator: "lab-private", Identity: strings.Repeat("a", 64), Driver: "bridge"}
+				svc.Networks = []manifest.NetworkBinding{{Name: binding.Name}}
+				resolvedNetworks = map[string][]networks.ResolvedBinding{"web": {binding}}
+				labels["dev.orisema.network.private"] = "podman:" + binding.Identity + ":bridge"
+				actualID := binding.Identity
+				if tc == "changed network ID" {
+					actualID = strings.Repeat("b", 64)
+				}
+				if tc == "missing network ID" {
+					actualID = ""
+				}
+				item.NetworkSettings.Networks = map[string]runtime.NetworkEndpoint{binding.Locator: {NetworkID: actualID}}
 			case "legacy":
 				delete(labels, runtime.SecretBindingPrefix+"key")
 			case "renamed":
@@ -86,8 +101,13 @@ func TestRotationEligibility(t *testing.T) {
 			if tc == "services" {
 				m.Services = append(m.Services, manifest.Service{Name: "other"})
 			}
-			step := BuildInspectedResolvedRuntime(context.Background(), m, existing, fakeInspector{item: item}, map[string][]secrets.ResolvedMount{"web": mounts}, nil)[0]
-			want := tc == "single" || tc == "unchanged sibling"
+			step := BuildInspectedResolvedRuntime(context.Background(), m, existing, fakeInspector{item: item}, map[string][]secrets.ResolvedMount{"web": mounts}, resolvedNetworks)[0]
+			if tc == "changed network ID" || tc == "missing network ID" {
+				if step.Action != Drift || len(step.TypedDifferences) != 2 || step.TypedDifferences[0].Kind != DifferenceNetworkBinding || step.TypedDifferences[1].Kind != DifferenceSecretBinding {
+					t.Fatalf("expected combined network and secret drift, got %+v", step)
+				}
+			}
+			want := tc == "single" || tc == "unchanged sibling" || tc == "matching network ID"
 			rotation := len(step.TypedDifferences) == 1 && step.TypedDifferences[0].Kind == DifferenceRotation
 			if rotation != want || (want && step.Action != Drift) || (tc == "same identity" && step.Action != Noop) {
 				t.Fatalf("unexpected classification: %+v", step)

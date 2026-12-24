@@ -96,10 +96,10 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 			reasons = append(reasons, "unexpected public configuration metadata")
 		}
 		expectedNetworkLabels := make(map[string]string, len(networkBindings))
-		expectedNetworkNames := make(map[string]bool, len(networkBindings))
+		expectedNetworkIDs := make(map[string]string, len(networkBindings))
 		for _, binding := range networkBindings {
 			expectedNetworkLabels["dev.orisema.network."+binding.Name] = string(binding.Provider) + ":" + binding.Identity + ":" + binding.Driver
-			expectedNetworkNames[binding.Locator] = true
+			expectedNetworkIDs[binding.Locator] = binding.Identity
 		}
 		for key, expected := range expectedNetworkLabels {
 			if labels[key] != expected {
@@ -117,11 +117,11 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 		}
 		if len(networkBindings) != 0 {
 			actualNetworks := inspected.NetworkSettings.Networks
-			if len(actualNetworks) != len(expectedNetworkNames) {
+			if len(actualNetworks) != len(expectedNetworkIDs) {
 				reasons = append(reasons, "network attachment count differs")
 			} else {
-				for locator := range expectedNetworkNames {
-					if _, ok := actualNetworks[locator]; !ok {
+				for locator, expectedID := range expectedNetworkIDs {
+					if endpoint, ok := actualNetworks[locator]; !ok || expectedID == "" || endpoint.NetworkID != expectedID {
 						reasons = append(reasons, "network attachment differs")
 						break
 					}

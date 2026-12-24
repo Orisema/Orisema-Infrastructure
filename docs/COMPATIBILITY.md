@@ -158,6 +158,10 @@ See [the controlled update laboratory](CONTROLLED-UPDATE-LAB.md).
 `NOOP` confirms only matching ownership labels, configured image reference, TCP
 port mappings, declared healthcheck command/timing/retries, restart policy,
 resolved secret metadata, declared public configuration and network bindings.
+For declared external networks, each inspected attachment must match both
+the resolved name and the full immutable `NetworkID`. A missing or different
+ID produces network drift and blocks secret rotation planning, even if the
+network label and name still match.
 It does **not** confirm:
 
 - that the container is running or healthy;

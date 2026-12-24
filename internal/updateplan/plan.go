@@ -16,6 +16,7 @@ import (
 type Action string
 
 const (
+	SecretRotationPlan  Action = "SECRET_ROTATION_PLAN"
 	Noop                Action = "NOOP"
 	Candidate           Action = "UPDATE_CANDIDATE"
 	PublicConfigPrepare Action = "PUBLIC_CONFIG_PREPARE"
@@ -65,7 +66,10 @@ func Build(m *manifest.Manifest, inspected []planner.Step) []Step {
 			step.Action = Noop
 			step.Reason = "declared managed fields already match"
 		case planner.Drift:
-			if onlyDifferenceKind(evidence.TypedDifferences, planner.DifferencePublicConfig) {
+			if len(m.Services) == 1 && len(inspected) == 1 && len(evidence.TypedDifferences) == 1 && evidence.TypedDifferences[0].Kind == planner.DifferenceRotation && evidence.CurrentID != "" && evidence.CurrentImage == service.Image && service.Healthcheck != nil && len(service.Secrets) > 0 {
+				step.Action = SecretRotationPlan
+				step.Reason = evidence.Reason
+			} else if onlyDifferenceKind(evidence.TypedDifferences, planner.DifferencePublicConfig) {
 				if len(service.Secrets) != 0 || len(service.Networks) != 0 {
 					step.Reason = "public configuration preparation requires a service without secret or network bindings in the first Beta increment"
 				} else if evidence.CurrentImage == "" || evidence.CurrentImage != service.Image || evidence.CurrentID == "" {

@@ -14,6 +14,7 @@ import (
 type DifferenceKind string
 
 const (
+	DifferenceRotation       DifferenceKind = "SECRET_REFERENCE_ROTATION"
 	DifferenceImage          DifferenceKind = "IMAGE"
 	DifferencePublicConfig   DifferenceKind = "PUBLIC_CONFIG"
 	DifferenceSecretBinding  DifferenceKind = "SECRET_BINDING"

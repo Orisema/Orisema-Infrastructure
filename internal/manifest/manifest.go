@@ -439,3 +439,8 @@ func mappingValue(node *yaml.Node, key string) *yaml.Node {
 	}
 	return nil
 }
+
+// ValidSecretBinding limits label components to the manifest identifier grammar.
+func ValidSecretBinding(name, target string) bool {
+	return identifier.MatchString(name) && identifier.MatchString(target)
+}

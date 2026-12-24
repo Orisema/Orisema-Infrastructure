@@ -104,17 +104,10 @@ func (c Client) DeployWithResolved(ctx context.Context, app string, s manifest.S
 		}
 		args = append(args, "--publish", published)
 	}
-	for _, mount := range mounts {
-		runtimeIdentity := mount.RuntimeIdentity
-		if runtimeIdentity == "" {
-			runtimeIdentity = mount.Identity
-		}
-		if (mount.Provider != secrets.ProviderPodman && mount.Provider != secrets.ProviderFile) || mount.Identity == "" || runtimeIdentity == "" {
-			return "", fmt.Errorf("secret %q has unsupported or incomplete resolved metadata", mount.Name)
-		}
-		args = append(args,
-			"--label", secretLabel(mount.Target)+"="+string(mount.Provider)+":"+mount.Identity,
-			"--secret", runtimeIdentity+",target="+mount.Target+",type=mount")
+	var bindingErr error
+	args, bindingErr = appendSecretArgs(args, mounts)
+	if bindingErr != nil {
+		return "", bindingErr
 	}
 	args = append(args, s.Image)
 	// No shell interpolation; arguments are passed directly to Podman.
@@ -125,6 +118,9 @@ func (c Client) DeployWithResolved(ctx context.Context, app string, s manifest.S
 	}
 	return strings.TrimSpace(string(out)), nil
 }
+
+// SecretBindingPrefix separates logical bindings from immutable identity labels.
+const SecretBindingPrefix = "dev.orisema.secret-binding."
 
 func secretLabel(target string) string {
 	return "dev.orisema.secret." + target
@@ -164,4 +160,21 @@ func (c Client) cleanupFailedCreate(name, app, service string) string {
 		return fmt.Sprintf("; automatic cleanup failed: %v: %s", err, strings.TrimSpace(string(out)))
 	}
 	return "; partially created container removed"
+}
+
+func appendSecretArgs(args []string, mounts []secrets.ResolvedMount) ([]string, error) {
+	for _, mount := range mounts {
+		runtimeIdentity := mount.RuntimeIdentity
+		if runtimeIdentity == "" {
+			runtimeIdentity = mount.Identity
+		}
+		if !manifest.ValidSecretBinding(mount.Name, mount.Target) || (mount.Provider != secrets.ProviderPodman && mount.Provider != secrets.ProviderFile) || mount.Identity == "" || runtimeIdentity == "" {
+			return nil, fmt.Errorf("unsupported or incomplete secret metadata")
+		}
+		args = append(args,
+			"--label", SecretBindingPrefix+mount.Target+"="+string(mount.Provider)+":"+mount.Name,
+			"--label", secretLabel(mount.Target)+"="+string(mount.Provider)+":"+mount.Identity,
+			"--secret", runtimeIdentity+",target="+mount.Target+",type=mount")
+	}
+	return args, nil
 }

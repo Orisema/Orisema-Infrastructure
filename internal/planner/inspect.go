@@ -128,8 +128,10 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 				}
 			}
 		}
+		expectedBindings := make(map[string]string, len(mounts))
 		expectedSecretLabels := make(map[string]string, len(mounts))
 		for _, mount := range mounts {
+			expectedBindings[runtime.SecretBindingPrefix+mount.Target] = string(mount.Provider) + ":" + mount.Name
 			expectedSecretLabels["dev.orisema.secret."+mount.Target] = string(mount.Provider) + ":" + mount.Identity
 		}
 		for key, expected := range expectedSecretLabels {
@@ -139,6 +141,12 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 			}
 		}
 		for key := range labels {
+			if strings.HasPrefix(key, runtime.SecretBindingPrefix) {
+				if expected, ok := expectedBindings[key]; !ok || labels[key] != expected {
+					reasons = append(reasons, "unexpected secret binding metadata")
+					break
+				}
+			}
 			if strings.HasPrefix(key, "dev.orisema.secret.") {
 				if _, ok := expectedSecretLabels[key]; !ok {
 					reasons = append(reasons, "unexpected secret binding metadata")
@@ -207,6 +215,12 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 		}
 		if actualRestartName != expectedRestartName || actualRestart.MaximumRetryCount != expectedRestartRetries {
 			reasons = append(reasons, "restart policy differs")
+		}
+		if len(reasons) == 1 && reasons[0] == "secret binding metadata differs" && len(m.Services) == 1 && svc.Healthcheck != nil {
+			if d, reason, ok := rotationDifference(m.Name, svc, inspected, mounts, existing); ok {
+				steps = append(steps, Step{Name: name, Image: svc.Image, CurrentImage: inspected.Config.Image, CurrentID: inspected.ID, Action: Drift, Differences: reasons, TypedDifferences: []Difference{d}, Reason: reason})
+				continue
+			}
 		}
 		if len(reasons) > 0 {
 			steps = append(steps, Step{Name: name, Image: svc.Image, CurrentImage: inspected.Config.Image, CurrentID: inspected.ID, Action: Drift, Differences: append([]string(nil), reasons...), TypedDifferences: classifyDifferences(reasons), Reason: strings.Join(reasons, ", ")})

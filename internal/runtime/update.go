@@ -90,15 +90,10 @@ func (c Client) CreateUpdateCandidateWithResolved(ctx context.Context, app strin
 		}
 		args = append(args, "--publish", published)
 	}
-	for _, mount := range mounts {
-		runtimeIdentity := mount.RuntimeIdentity
-		if runtimeIdentity == "" {
-			runtimeIdentity = mount.Identity
-		}
-		if (mount.Provider != secrets.ProviderPodman && mount.Provider != secrets.ProviderFile) || mount.Identity == "" || runtimeIdentity == "" {
-			return "", fmt.Errorf("secret %q has unsupported or incomplete resolved metadata", mount.Name)
-		}
-		args = append(args, "--label", secretLabel(mount.Target)+"="+string(mount.Provider)+":"+mount.Identity, "--secret", runtimeIdentity+",target="+mount.Target+",type=mount")
+	var bindingErr error
+	args, bindingErr = appendSecretArgs(args, mounts)
+	if bindingErr != nil {
+		return "", bindingErr
 	}
 	args = append(args, service.Image)
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)

@@ -175,7 +175,7 @@ func TestDeployPodmanSecretArgumentsContainIdentityNotLocator(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(args, " ")
-	if !strings.Contains(joined, "--secret immutable-id,target=token,type=mount") || !strings.Contains(joined, "dev.orisema.secret.token=podman:immutable-id") {
+	if !strings.Contains(joined, "dev.orisema.secret-binding.token=podman:token") || !strings.Contains(joined, "--secret immutable-id,target=token,type=mount") || !strings.Contains(joined, "dev.orisema.secret.token=podman:immutable-id") {
 		t.Fatalf("argv = %#v; want resolved secret identity and ownership label", args)
 	}
 	if strings.Contains(joined, "human-readable-name") {
@@ -312,7 +312,7 @@ func TestConfiguredUpdateCandidateIncludesResolvedBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(args, " ")
-	for _, expected := range []string{"--env APP_MODE=laboratory", "--secret abcdef0123456789abcdef012,target=token,type=mount", "dev.orisema.secret.token=file:file-metadata", "--network " + strings.Repeat("b", 64), "dev.orisema.network.private=podman:" + strings.Repeat("b", 64) + ":bridge"} {
+	for _, expected := range []string{"dev.orisema.secret-binding.token=file:token", "--env APP_MODE=laboratory", "--secret abcdef0123456789abcdef012,target=token,type=mount", "dev.orisema.secret.token=file:file-metadata", "--network " + strings.Repeat("b", 64), "dev.orisema.network.private=podman:" + strings.Repeat("b", 64) + ":bridge"} {
 		if !strings.Contains(joined, expected) {
 			t.Fatalf("argv %q missing %q", joined, expected)
 		}
@@ -334,5 +334,14 @@ func TestUpdateCandidateFailurePerformsNoCleanup(t *testing.T) {
 	}
 	if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
 		t.Fatalf("unexpected cleanup marker: %v", statErr)
+	}
+}
+
+func TestRejectUnsafeBindingLabels(t *testing.T) {
+	for _, bad := range []string{"", "/private/canary", "name=canary", "line\nbreak"} {
+		m := secrets.ResolvedMount{Name: bad, Target: "token", Provider: secrets.ProviderPodman, Identity: "immutable-id"}
+		if args, err := appendSecretArgs(nil, []secrets.ResolvedMount{m}); err == nil || args != nil || strings.Contains(err.Error(), "canary") {
+			t.Fatal("unsafe binding accepted or disclosed")
+		}
 	}
 }

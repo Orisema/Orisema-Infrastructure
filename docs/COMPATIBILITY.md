@@ -158,10 +158,6 @@ See [the controlled update laboratory](CONTROLLED-UPDATE-LAB.md).
 `NOOP` confirms only matching ownership labels, configured image reference, TCP
 port mappings, declared healthcheck command/timing/retries, restart policy,
 resolved secret metadata, declared public configuration and network bindings.
-For declared external networks, each inspected attachment must match both
-the resolved name and the full immutable `NetworkID`. A missing or different
-ID produces network drift and blocks secret rotation planning, even if the
-network label and name still match.
 It does **not** confirm:
 
 - that the container is running or healthy;
@@ -188,6 +184,10 @@ Both `plan` and `update plan` report `SECRET_ROTATION_PLAN` for a single
 managed service with a declared healthcheck and exactly one changed Podman
 identity. Every binding must retain its logical name, target and Podman
 provider. Other managed fields must match under the NOOP comparison above.
+For rotation, each declared network attachment must also report the full
+resolved `NetworkID`. A missing or different ID adds network drift even when
+the name and label match. Image-only updates retain the existing checks
+of network labels, attachment names and resolved identities.
 Missing or inconsistent evidence, file mounts, added or removed bindings,
 multiple changes and combined drift are ineligible.
 

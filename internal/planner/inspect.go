@@ -115,15 +115,22 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 				}
 			}
 		}
+		// Older Podman versions may omit the endpoint ID. Keep the existing
+		// attachment check for legacy flows, but require exact IDs for rotation.
+		networkIDsMatch := true
 		if len(networkBindings) != 0 {
 			actualNetworks := inspected.NetworkSettings.Networks
 			if len(actualNetworks) != len(expectedNetworkIDs) {
 				reasons = append(reasons, "network attachment count differs")
 			} else {
 				for locator, expectedID := range expectedNetworkIDs {
-					if endpoint, ok := actualNetworks[locator]; !ok || expectedID == "" || endpoint.NetworkID != expectedID {
+					endpoint, ok := actualNetworks[locator]
+					if !ok {
 						reasons = append(reasons, "network attachment differs")
 						break
+					}
+					if expectedID == "" || endpoint.NetworkID != expectedID {
+						networkIDsMatch = false
 					}
 				}
 			}
@@ -137,6 +144,9 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 		for key, expected := range expectedSecretLabels {
 			if labels[key] != expected {
 				reasons = append(reasons, "secret binding metadata differs")
+				if !networkIDsMatch {
+					reasons = append(reasons, "network attachment differs")
+				}
 				break
 			}
 		}

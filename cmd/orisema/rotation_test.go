@@ -143,7 +143,7 @@ func TestRotationReviewLifecycle(t *testing.T) {
 		t.Fatal("expected authorization")
 	}
 	auth[1] = "apply"
-	invoke(false, "APPLY SECRET ROTATION demo/web "+id, auth...)
+	invoke(false, "APPLY SECRET ROTATION demo/web "+id+"-wrong", auth...)
 	if read() != authorized {
 		t.Fatal("apply changed review")
 	}

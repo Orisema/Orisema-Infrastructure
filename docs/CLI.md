@@ -141,7 +141,6 @@ provider locators.
 orisema update plan app.yaml
 orisema update prepare app.yaml web --journal "$journal" --secret-rotation
 orisema update authorize app.yaml web --journal "$journal" --operation "$id"
-orisema update close-rotation demo web --journal "$journal" --operation "$id"
 ```
 
 For application `demo`, type `AUTHORIZE SECRET ROTATION demo/web <id>`
@@ -150,7 +149,11 @@ inspection and resolution, checking the container, both secret identities,
 ownership, all bindings and service configuration. A changed plan requires
 closing the old review and preparing another. Even a reordering of service
 declarations can change the service digest. Authorization records
-`PREPARING` and cannot execute the rotation.
+`PREPARING`. Either close this review or, in a disposable lab only, proceed
+to [rotation apply](#podman-rotation-apply).
+
+To release the reservation without making a change, run
+`orisema update close-rotation demo web --journal "$journal" --operation "$id"`.
 
 Close a pending, expired or authorized review with
 `CLOSE SECRET ROTATION demo/web <id>`. Closing uses the application name
@@ -158,7 +161,41 @@ instead of a manifest path and requires no Podman access. It retains
 `REVIEW_CLOSED` history and releases the reservation. Expiry alone does
 not release it. Never delete journal files to release an application.
 
-### Applying an executable update
+### Podman rotation apply
+
+**Disposable lab only.** This operation interrupts service. Even successful
+creation leaves the application reserved in `APPLYING`. This version cannot
+verify, complete, resume or roll back a rotation. Use the isolated lab
+`scripts/beta2-rotation-apply-lab.sh` on Linux with rootless Podman and Go.
+It builds a local probe, disables network access, cgroups and scheduled
+healthchecks for its test containers, and tears down the test resources
+only after the assertions pass. The script prints the evidence directory.
+
+Use the operation ID returned by preparation, within five minutes of
+authorization. The previous container must be running and expose exact
+ownership, container and secret IDs. Use a local, immutable image reference.
+The planner compares the configured image reference, not the backing image
+digest of a mutable tag. Creation uses `--pull=never`.
+
+```sh
+orisema update apply app.yaml web --journal "$journal" --operation "$id"
+```
+
+Type `APPLY SECRET ROTATION demo/web <id>` with the actual ID. The CLI
+reopens the journal and repeats the read-only plan under the operation lock.
+Before the first effect it persists the previous ID, rollback name and
+pending stop. It stops and renames that exact ID, checks the stopped
+unit and the free service name, then creates one candidate with the full
+configuration. It reloads the manifest and resolves Podman identities at
+each boundary. No external secret is created, altered or removed.
+
+On interruption use `orisema operation diagnose --journal "$journal"`.
+Keep the journal, both container slots and external secrets intact. A
+pending step can mean the effect occurred but could not be recorded.
+Do not rerun apply or edit the journal. No automatic action follows a
+failure. A recorded candidate ID is not a health decision.
+
+### Applying an image or public configuration update
 
 `update apply` requires a fresh authorized `PREPARING` intent and the exact
 confirmation `APPLY UPDATE application/service`. It revalidates the complete

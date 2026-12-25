@@ -92,7 +92,7 @@ func (s *Store) AuthorizeRotationIntent(id, fingerprint string, observed []Resou
 func validateRotation(op Operation) error {
 	i := op.Intent
 	if op.Type != "UPDATE" || len(op.Services) != 1 || op.Services[0] != i.Service || len(op.Resources) != 1 ||
-		op.Execution != nil || op.Health != nil || op.Decision != nil || op.Rollback != nil || op.Deploy != nil ||
+		op.Health != nil || op.Decision != nil || op.Rollback != nil || op.Deploy != nil ||
 		op.FileOperation != nil || op.Control != nil || op.Failure != "" {
 		return invalidRotation
 	}
@@ -113,6 +113,12 @@ func validateRotation(op Operation) error {
 		}
 		state = Preparing
 		count++
+	}
+	if op.Execution != nil {
+		if len(op.Events) < 3 || op.Events[0].To != Pending || op.Events[0].At != op.CreatedAt || op.Events[len(op.Events)-1].At != op.UpdatedAt {
+			return invalidRotation
+		}
+		return validateRotationExecution(op)
 	}
 	if op.State == ReviewClosed {
 		count++
@@ -139,7 +145,7 @@ func (s *Store) CloseRotationReview(id, app, service string) error {
 		if err != nil {
 			return err
 		}
-		if !op.SecretRotationIntent() || op.Application != app || op.Intent.Service != service || op.State == ReviewClosed {
+		if !op.SecretRotationIntent() || op.Application != app || op.Intent.Service != service || (op.State != Pending && op.State != Preparing) {
 			return invalidRotation
 		}
 		now := time.Now().UTC()

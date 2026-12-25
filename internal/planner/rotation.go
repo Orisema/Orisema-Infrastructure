@@ -91,7 +91,7 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 			return RotationEvidence{}, "", false
 		}
 		diff = RotationEvidence{Name: m.Name, Target: m.Target, PreviousID: old, DesiredID: m.Identity, ServiceDigest: fmt.Sprintf("%x", sha256.Sum256(data))}
-		reason = fmt.Sprintf("name=%s target=%s provider=podman (read-only, execution blocked)", m.Name, m.Target)
+		reason = fmt.Sprintf("name=%s target=%s provider=podman (read-only, separate authorization and apply required)", m.Name, m.Target)
 	}
 	return diff, reason, reason != ""
 }

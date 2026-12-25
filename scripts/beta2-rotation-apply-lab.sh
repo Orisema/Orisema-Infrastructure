@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Copyright 2026 Orisema contributors
+# SPDX-License-Identifier: Apache-2.0
+# Run on disposable Linux as an unprivileged user. No registry access.
+set -euo pipefail
+[[ $EUID != 0 && $(uname -s) == Linux ]] || exit 2
+cd "$(dirname "$0")/.."
+umask 077
+lab=$(mktemp -d /tmp/orisema-rotation.XXXXXXXX)
+echo "Isolated laboratory: $lab"
+export ORISEMA_LAB_ROOT="$lab" XDG_RUNTIME_DIR="$lab" DISABLE_HC_SYSTEMD=true
+export ORISEMA_LAB_PODMAN
+ORISEMA_LAB_PODMAN=$(command -v podman)
+unset CONTAINER_HOST CONTAINER_CONNECTION
+go build -o "$lab/orisema" ./cmd/orisema
+cd "$lab"
+mkdir image
+cat > probe.go <<'GO'
+package main
+import ("os"; "time")
+func main() {
+ if len(os.Args)>1 {return}
+ for { time.Sleep(time.Hour) }
+}
+GO
+CGO_ENABLED=0 go build -o image/probe probe.go
+tar -cf probe.tar -C image probe
+cat > podman <<'SH'
+#!/bin/sh
+set -eu
+if [ "$1" = run ]; then
+ shift
+ set -- run --network=none --cgroups=disabled "$@"
+fi
+exec "$ORISEMA_LAB_PODMAN" --remote=false --root "$ORISEMA_LAB_ROOT/root" \
+ --runroot "$ORISEMA_LAB_ROOT/storage" --storage-driver vfs --cgroup-manager cgroupfs "$@"
+SH
+chmod 700 podman
+export PATH="$lab:$PATH"
+podman import --change 'CMD ["/probe"]' probe.tar localhost/rotation:lab >/dev/null
+for phase in old new; do
+ head -c 32 /dev/urandom | podman secret create "lab-$phase" - >/dev/null
+ cat > "$phase.yaml" <<YAML
+apiVersion: orisema.dev/v1alpha3
+kind: Application
+name: demo
+secrets:
+  - name: token
+    source:
+      podman:
+        name: lab-$phase
+services:
+  - name: web
+    image: localhost/rotation:lab
+    secrets:
+      - name: token
+        target: key
+    healthcheck:
+      command: "/probe check"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+YAML
+done
+j="$lab/journal"
+orisema operation init --journal "$j"
+echo DEPLOY | orisema deploy --journal "$j" old.yaml
+previous=$(podman inspect orisema-demo-web --format '{{.Id}}')
+orisema update prepare new.yaml web --journal "$j" --secret-rotation >prepare.txt
+id=$(awk '/^Update intent persisted:/ {print $4}' prepare.txt)
+[[ $id =~ ^update-[a-f0-9]{24}$ ]]
+args=(new.yaml web --journal "$j" --operation "$id")
+echo "AUTHORIZE SECRET ROTATION demo/web $id" | orisema update authorize "${args[@]}"
+echo "APPLY SECRET ROTATION demo/web $id" | orisema update apply "${args[@]}" >apply.txt
+backup=orisema-rollback-${id#update-}
+candidate=$(podman inspect orisema-demo-web --format '{{.Id}}')
+[[ $candidate != "$previous" && $previous == "$(podman inspect "$backup" --format '{{.Id}}')" ]]
+[[ $(podman inspect "$backup" --format '{{.State.Running}}') == false ]]
+[[ $(podman inspect orisema-demo-web --format '{{.State.Running}}') == true ]]
+[[ $(podman inspect orisema-demo-web --format '{{(index .Config.Secrets 0).ID}}') == "$(podman secret inspect lab-new --format '{{.ID}}')" ]]
+[[ $(podman inspect "$backup" --format '{{(index .Config.Secrets 0).ID}}') == "$(podman secret inspect lab-old --format '{{.ID}}')" ]]
+grep -Fq "Rotation candidate created: $candidate state=APPLYING" apply.txt
+grep -Fq "\"candidateId\": \"$candidate\"" "$j/$id.json"
+if grep -Eq 'lab-old|lab-new' prepare.txt apply.txt "$j/$id.json"; then exit 1; fi
+echo "PASS: candidate and preserved unit have the expected IDs and mounts"
+# Explicit teardown only after every assertion succeeds. Preserve on failure.
+podman rm -f "$candidate" "$previous" >/dev/null
+podman secret rm lab-old lab-new >/dev/null
+podman rmi localhost/rotation:lab >/dev/null

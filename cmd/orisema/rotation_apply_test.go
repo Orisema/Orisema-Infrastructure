@@ -16,6 +16,9 @@ import (
 func TestRotationApplyBoundaries(t *testing.T) {
 	for _, tc := range []struct{ mode, effects, pending string }{
 		{"success", "stop rename run", ""},
+		{"retagged", "", ""}, {"unavailable", "", ""}, {"changed-image-id", "", ""},
+		{"retagged-after-stop", "stop", "rename-previous"},
+		{"retagged-after-rename", "stop rename", "create-candidate"},
 		{"occupied", "", ""}, {"changed", "", ""}, {"missing-mount", "", ""}, {"owner", "", ""},
 		{"stop-error", "stop", "stop-previous"},
 		{"after-stop", "stop", "rename-previous"},
@@ -30,6 +33,8 @@ func TestRotationApplyBoundaries(t *testing.T) {
 			path, journal := rotationLab(t)
 			dir := filepath.Dir(path)
 			t.Setenv("MODE", "")
+			t.Setenv("IMAGE", strings.Repeat("3", 64))
+			t.Setenv("OTHER", strings.Repeat("4", 64))
 			t.Setenv("APP_PATH", path)
 			t.Setenv("PREVIOUS", strings.Repeat("1", 64))
 			t.Setenv("CANDIDATE", strings.Repeat("2", 64))
@@ -41,6 +46,13 @@ running=true
 if [ -f "$CALLS.stop" ]; then status=exited; running=false; fi
 if [ -f "$CALLS.rename" ]; then read -r name < "$CALLS.rename"; fi
 case "$1" in
+image)
+ [ "$*" = "image inspect --format {{.Id}} -- nginx:1" ] || exit 90
+ case "$MODE:$status:$name" in
+ unavailable:*) exit 91 ;;
+ retagged:*|retagged-after-stop:exited:*|retagged-after-rename:*:orisema-rollback-*) echo "$OTHER" ;;
+ *) echo "sha256:$IMAGE" ;;
+ esac ;;
 secret)
  [ "$2 $3" = "inspect private-new" ] || exit 93
  id=bbbbbbbbbbbbbbbbbbbbbbbbb
@@ -57,10 +69,12 @@ inspect)
  owner=demo
  [ "$MODE" != owner ] || owner=other
  prev=$PREVIOUS
+ image=$IMAGE
+ [ "$MODE" != changed-image-id ] || image=$OTHER
  if [ "$MODE" = lost-backup ] && [ -f "$CALLS.rename" ];then prev=$CANDIDATE; fi
  mounts='[{"Name":"private-old","ID":"aaaaaaaaaaaaaaaaaaaaaaaaa"}]'
  [ "$MODE" != missing-mount ] || mounts=null
- printf '[{"Id":"%s","Name":"%s","State":{"Status":"%s","Running":%s},"Config":{"Image":"nginx:1","Secrets":%s,"Labels":{"dev.orisema.managed":"true","dev.orisema.app":"%s","dev.orisema.service":"web","dev.orisema.secret.key":"podman:aaaaaaaaaaaaaaaaaaaaaaaaa","dev.orisema.secret-binding.key":"podman:token"},"Healthcheck":{"Test":["CMD-SHELL","nginx -t"],"Interval":30000000000,"Timeout":5000000000,"Retries":3}}}]' "$prev" "$name" "$status" "$running" "$mounts" "$owner" ;;
+ printf '[{"Id":"%s","Name":"%s","Image":"%s","State":{"Status":"%s","Running":%s},"Config":{"Image":"nginx:1","Secrets":%s,"Labels":{"dev.orisema.managed":"true","dev.orisema.app":"%s","dev.orisema.service":"web","dev.orisema.secret.key":"podman:aaaaaaaaaaaaaaaaaaaaaaaaa","dev.orisema.secret-binding.key":"podman:token"},"Healthcheck":{"Test":["CMD-SHELL","nginx -t"],"Interval":30000000000,"Timeout":5000000000,"Retries":3}}}]' "$prev" "$name" "$image" "$status" "$running" "$mounts" "$owner" ;;
 stop)
  echo stop >> "$CALLS"
  [ "$2" = "$PREVIOUS" ] && [ "$MODE" != stop-error ] || exit 95
@@ -74,7 +88,7 @@ run)
  echo run >> "$CALLS"
  case "$*" in
  *private-*|*--replace*) exit 97 ;;
- *"--name orisema-demo-web "*"dev.orisema.secret-binding.key=podman:token "*"--secret bbbbbbbbbbbbbbbbbbbbbbbbb,target=key,type=mount --pull=never nginx:1") ;;
+ *"--name orisema-demo-web "*"dev.orisema.secret-binding.key=podman:token "*"--secret bbbbbbbbbbbbbbbbbbbbbbbbb,target=key,type=mount --pull=never $IMAGE") ;;
  *) exit 98 ;;
  esac
  echo private-old >&2

@@ -1293,6 +1293,14 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	}
 	evidence := planner.BuildInspectedResolvedRuntime(context.Background(), m, containers, client, resolvedSecrets, resolvedNetworks)
 	steps := updateplan.Build(m, evidence)
+	if rotationPrepare || rotationAuthorization {
+		for _, step := range steps {
+			if step.Action == updateplan.SecretRotationPlan && (step.Rotation == nil || !client.MatchesLocalImage(context.Background(), step.CurrentImage, step.Rotation.ImageID)) {
+				fmt.Fprintln(stderr, "rotation blocked: local image identity missing or changed")
+				return 1
+			}
+		}
+	}
 	if apply {
 		service, journal, id := args[3], args[5], args[7]
 		var candidate *updateplan.Step

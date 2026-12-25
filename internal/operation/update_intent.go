@@ -323,6 +323,9 @@ func (s *Store) authorizeUpdateIntent(id, planFingerprint string, observedResour
 			return errors.New("update intent is not pending authorization")
 		}
 		publicConfiguration := contract == updateIntentV3PublicConfig
+		if op.SecretRotationIntent() && op.Intent.Rotation.ImageID == "" {
+			return errors.New("close legacy rotation review and prepare with an image ID")
+		}
 		if (contract == rotationContract) != op.SecretRotationIntent() {
 			return errors.New("secret rotation requires its own authorization")
 		}

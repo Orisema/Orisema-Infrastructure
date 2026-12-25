@@ -27,6 +27,14 @@ func (op Operation) SecretRotationIntent() bool {
 
 // RotationIntent derives the same evidence at preparation, authorization and load.
 func RotationIntent(req UpdateIntentRequest, r *planner.RotationEvidence) (*UpdateIntent, error) {
+	if r == nil || !containerID.MatchString(r.ImageID) {
+		return nil, invalidRotation
+	}
+	return rotationEvidenceIntent(req, r)
+}
+
+// Older v4 reviews can still be loaded and closed, but never authorized or applied.
+func rotationEvidenceIntent(req UpdateIntentRequest, r *planner.RotationEvidence) (*UpdateIntent, error) {
 	if r == nil || req.Bindings == nil || !manifest.ValidIdentifier(req.Application) || !manifest.ValidIdentifier(req.Service) ||
 		req.ResourceName != "orisema-"+req.Application+"-"+req.Service || req.ResourceID == "" || req.CurrentImage == "" || req.CurrentImage != req.TargetImage ||
 		!isSHA256(r.ServiceDigest) || !secrets.ValidPodmanIdentity(r.PreviousID) || r.PreviousID == r.DesiredID {
@@ -61,7 +69,10 @@ func RotationIntent(req UpdateIntentRequest, r *planner.RotationEvidence) (*Upda
 		return nil, invalidRotation
 	}
 	diff := planner.DifferenceFingerprint([]planner.Difference{r.Difference(req.Application, req.Service, req.ResourceID)})
-	config := sha256String([]byte(r.ServiceDigest + bindHash))
+	if r.ImageID != "" && !containerID.MatchString(r.ImageID) {
+		return nil, invalidRotation
+	}
+	config := sha256String([]byte(r.ServiceDigest + bindHash + r.ImageID))
 	data, _ := json.Marshal([]string{rotationContract, req.Application, req.Service, req.ResourceName, req.ResourceID, req.CurrentImage, config, diff})
 	return &UpdateIntent{Contract: rotationContract, Service: req.Service, CurrentImage: req.CurrentImage, TargetImage: req.TargetImage,
 		ComparedFields: append([]string(nil), rotationFields...), Bindings: &b, Rotation: r,
@@ -100,7 +111,7 @@ func validateRotation(op Operation) error {
 	if res.Kind != "container" || res.Application != op.Application || res.Service != i.Service || res.Ownership != OwnershipManaged || op.Previous != i.CurrentImage || op.RecoveryData != res.ID {
 		return invalidRotation
 	}
-	want, err := RotationIntent(UpdateIntentRequest{Application: op.Application, Service: i.Service, ResourceName: res.Name, ResourceID: res.ID,
+	want, err := rotationEvidenceIntent(UpdateIntentRequest{Application: op.Application, Service: i.Service, ResourceName: res.Name, ResourceID: res.ID,
 		CurrentImage: i.CurrentImage, TargetImage: i.TargetImage, Bindings: i.Bindings, At: op.CreatedAt}, i.Rotation)
 	if err != nil || !reflect.DeepEqual(i, want) {
 		return invalidRotation
@@ -115,7 +126,7 @@ func validateRotation(op Operation) error {
 		count++
 	}
 	if op.Execution != nil {
-		if len(op.Events) < 3 || op.Events[0].To != Pending || op.Events[0].At != op.CreatedAt || op.Events[len(op.Events)-1].At != op.UpdatedAt {
+		if i.Rotation.ImageID == "" || len(op.Events) < 3 || op.Events[0].To != Pending || op.Events[0].At != op.CreatedAt || op.Events[len(op.Events)-1].At != op.UpdatedAt {
 			return invalidRotation
 		}
 		return validateRotationExecution(op)

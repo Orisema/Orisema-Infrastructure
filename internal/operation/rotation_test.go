@@ -21,7 +21,7 @@ func rotationFixtureAt(t *testing.T, at time.Time) (*Store, Operation) {
 	req := intentRequest("rotation-1", at)
 	req.TargetImage = req.CurrentImage
 	req.ResourceID = strings.Repeat("1", 64)
-	r := &planner.RotationEvidence{Name: "token", Target: "key", PreviousID: strings.Repeat("a", 25), DesiredID: strings.Repeat("b", 25), ServiceDigest: strings.Repeat("c", 64)}
+	r := &planner.RotationEvidence{ImageID: strings.Repeat("3", 64), Name: "token", Target: "key", PreviousID: strings.Repeat("a", 25), DesiredID: strings.Repeat("b", 25), ServiceDigest: strings.Repeat("c", 64)}
 	req.Bindings = &UpdateBindingEvidence{Secrets: []UpdateSecretEvidence{{Name: r.Name, Target: r.Target, Provider: "podman", Identity: r.DesiredID}}}
 	op, err := store.CreateRotationIntent(req, r)
 	if err != nil {
@@ -33,6 +33,7 @@ func rotationFixtureAt(t *testing.T, at time.Time) (*Store, Operation) {
 func TestRotationJournalRejectsInconsistentEvidence(t *testing.T) {
 	store, op := rotationFixture(t)
 	for name, change := range map[string]func(*Operation){
+		"image":     func(o *Operation) { o.Intent.Rotation.ImageID = strings.Repeat("4", 64) },
 		"previous":  func(o *Operation) { o.Intent.Rotation.PreviousID = strings.Repeat("d", 25) },
 		"desired":   func(o *Operation) { o.Intent.Rotation.DesiredID = strings.Repeat("d", 25) },
 		"provider":  func(o *Operation) { o.Intent.Bindings.Secrets[0].Provider = "file" },
@@ -185,5 +186,30 @@ func TestRotationApplyExpiration(t *testing.T) {
 	current, err := store.Load(op.ID)
 	if err != nil || current.State != Preparing || current.Execution != nil {
 		t.Fatal("expiration consumed review")
+	}
+}
+
+func TestLegacyRotationWithoutImageCanOnlyClose(t *testing.T) {
+	_, old := rotationFixture(t)
+	store, _, _ := fixture(t)
+	i := old.Intent
+	req := UpdateIntentRequest{Application: old.Application, Service: i.Service, ResourceName: old.Resources[0].Name, ResourceID: old.Resources[0].ID, CurrentImage: i.CurrentImage, TargetImage: i.TargetImage, Bindings: i.Bindings, At: old.CreatedAt}
+	i.Rotation.ImageID = ""
+	if _, err := RotationIntent(req, i.Rotation); err == nil {
+		t.Fatal("created a new unbound intent")
+	}
+	legacy, err := rotationEvidenceIntent(req, i.Rotation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Intent = legacy
+	if err = store.Create(old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.AuthorizeRotationIntent(old.ID, legacy.PlanFingerprint, old.Resources, time.Time{}); err == nil {
+		t.Fatal("authorized legacy intent")
+	}
+	if err = store.CloseRotationReview(old.ID, old.Application, i.Service); err != nil {
+		t.Fatal(err)
 	}
 }

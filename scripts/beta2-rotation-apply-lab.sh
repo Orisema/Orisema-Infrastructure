@@ -71,9 +71,29 @@ id=$(awk '/^Update intent persisted:/ {print $4}' prepare.txt)
 [[ $id =~ ^update-[a-f0-9]{24}$ ]]
 args=(new.yaml web --journal "$j" --operation "$id")
 echo "AUTHORIZE SECRET ROTATION demo/web $id" | orisema update authorize "${args[@]}"
+# Repoint the same tag after authorization. Admission must leave the
+# original running and the PREPARING journal byte-for-byte unchanged.
+original_image=$(podman inspect orisema-demo-web --format '{{.Image}}')
+echo revision-2 > image/revision
+tar -cf changed.tar -C image probe revision
+podman import --change 'CMD ["/probe"]' changed.tar localhost/rotation:lab >/dev/null
+other_image=$(podman image inspect --format '{{.Id}}' localhost/rotation:lab)
+[[ $other_image != "$original_image" ]]
+cp "$j/$id.json" before-apply.json
+if echo "APPLY SECRET ROTATION demo/web $id" | orisema update apply "${args[@]}" >blocked.txt 2>&1; then
+ echo "Unexpected admission after image tag change" >&2
+ exit 1
+fi
+grep -Fq 'rotation admission blocked' blocked.txt
+cmp before-apply.json "$j/$id.json"
+[[ $(podman inspect orisema-demo-web --format '{{.Id}} {{.State.Running}}') == "$previous true" ]]
+podman untag "$other_image" localhost/rotation:lab
+podman tag "$original_image" localhost/rotation:lab
+echo "PASS: changed tag rejected before stop"
 echo "APPLY SECRET ROTATION demo/web $id" | orisema update apply "${args[@]}" >apply.txt
 backup=orisema-rollback-${id#update-}
 candidate=$(podman inspect orisema-demo-web --format '{{.Id}}')
+[[ $(podman inspect orisema-demo-web --format '{{.Image}}') == "$original_image" ]]
 [[ $candidate != "$previous" && $previous == "$(podman inspect "$backup" --format '{{.Id}}')" ]]
 [[ $(podman inspect "$backup" --format '{{.State.Running}}') == false ]]
 [[ $(podman inspect orisema-demo-web --format '{{.State.Running}}') == true ]]
@@ -86,4 +106,4 @@ echo "PASS: candidate and preserved unit have the expected IDs and mounts"
 # Explicit teardown only after every assertion succeeds. Preserve on failure.
 podman rm -f "$candidate" "$previous" >/dev/null
 podman secret rm lab-old lab-new >/dev/null
-podman rmi localhost/rotation:lab >/dev/null
+podman rmi localhost/rotation:lab "$other_image" >/dev/null

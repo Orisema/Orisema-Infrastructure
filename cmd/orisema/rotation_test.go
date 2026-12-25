@@ -46,12 +46,13 @@ services:
 	t.Setenv("CALLS", filepath.Join(dir, "unexpected"))
 	write(filepath.Join(dir, "podman"), `#!/bin/sh
 case "$*" in
+ "image inspect --format {{.Id}} -- nginx:1") echo 3333333333333333333333333333333333333333333333333333333333333333 ;;
  "secret inspect private-new")
   [ "$FAIL" = yes ] && exit 1
   printf '[{"ID":"%s","Spec":{"Name":"private-new"}}]\n' "${DESIRED_ID:-bbbbbbbbbbbbbbbbbbbbbbbbb}" ;;
  "ps -a --format json") echo '[{"Names":["orisema-demo-web"]}]' ;;
  "inspect --type container orisema-demo-web")
- echo '[{"Id":"current","Config":{"Image":"nginx:1","Secrets":[{"Name":"private-old","ID":"aaaaaaaaaaaaaaaaaaaaaaaaa"}],"Labels":{"dev.orisema.managed":"true","dev.orisema.app":"demo","dev.orisema.service":"web","dev.orisema.secret.key":"podman:aaaaaaaaaaaaaaaaaaaaaaaaa","dev.orisema.secret-binding.key":"podman:token"},"Healthcheck":{"Test":["CMD-SHELL","nginx -t"],"Interval":30000000000,"Timeout":5000000000,"Retries":3}}}]' ;;
+ echo '[{"Id":"current","Image":"3333333333333333333333333333333333333333333333333333333333333333","Config":{"Image":"nginx:1","Secrets":[{"Name":"private-old","ID":"aaaaaaaaaaaaaaaaaaaaaaaaa"}],"Labels":{"dev.orisema.managed":"true","dev.orisema.app":"demo","dev.orisema.service":"web","dev.orisema.secret.key":"podman:aaaaaaaaaaaaaaaaaaaaaaaaa","dev.orisema.secret-binding.key":"podman:token"},"Healthcheck":{"Test":["CMD-SHELL","nginx -t"],"Interval":30000000000,"Timeout":5000000000,"Retries":3}}}]' ;;
  *) echo unexpected >> "$CALLS"; exit 1 ;;
 esac
 `)

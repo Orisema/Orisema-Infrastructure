@@ -29,7 +29,7 @@ func (s *Store) BeginRotationExecution(id string, inspect func(Operation) (strin
 		if err != nil {
 			return err
 		}
-		if !op.SecretRotationIntent() || op.State != Preparing || op.Authorization == nil || !containerID.MatchString(op.Resources[0].ID) {
+		if !op.SecretRotationIntent() || op.Intent.Rotation.ImageID == "" || op.State != Preparing || op.Authorization == nil || !containerID.MatchString(op.Resources[0].ID) {
 			return invalidRotation
 		}
 		if err = s.CheckContinuation(op.Application, id); err != nil {

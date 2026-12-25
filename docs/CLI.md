@@ -173,9 +173,12 @@ only after the assertions pass. The script prints the evidence directory.
 
 Use the operation ID returned by preparation, within five minutes of
 authorization. The previous container must be running and expose exact
-ownership, container and secret IDs. Use a local, immutable image reference.
-The planner compares the configured image reference, not the backing image
-digest of a mutable tag. Creation uses `--pull=never`.
+ownership, container, image and secret IDs. Preparation binds the full local
+image ID to the v4 plan. Authorization and apply resolve the local reference
+again. A missing or changed ID blocks admission. After admission, a mismatch
+interrupts the operation and preserves the recorded state. Candidate creation
+uses the authorized image ID with `--pull=never`, even if a tag moves between
+the last check and the Podman invocation.
 
 ```sh
 orisema update apply app.yaml web --journal "$journal" --operation "$id"

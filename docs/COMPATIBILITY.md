@@ -211,7 +211,10 @@ confirmation. The journal stores the exact previous ID, rollback slot,
 ordered pending steps and, on successful creation, the candidate ID.
 No transient staging or file provider is supported. The old unit must be
 running and expose its mounted secret IDs. Missing evidence blocks admission.
-The image must already be available locally. After admission, keep a Beta 2.4
+The full local image ID must match the previous container and is bound into
+the configuration and plan fingerprints. Older v4 reviews without an image ID
+can be inspected and closed. Close and prepare a new review before proceeding.
+They cannot be authorized or applied. After admission, keep a Beta 2.4
 or newer compatible binary. Beta 2.3 rejects execution evidence in v4 records.
 Rotation verify and rollback are still unavailable. See the
 [lab-only procedure](CLI.md#podman-rotation-apply).

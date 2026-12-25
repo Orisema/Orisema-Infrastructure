@@ -206,7 +206,7 @@ receive no automatic cleanup, retry or rollback.
 
 For Beta 2.4 v4 rotation, type `APPLY SECRET ROTATION application/service operation-id`.
 Apply revalidates the full plan and Podman IDs, stops and renames the previous
-container by ID and starts a candidate with the resolved secret IDs. It leaves
+container by ID and starts a candidate with the authorized image ID and resolved secret IDs. It leaves
 the application reserved in `APPLYING`. Verify, rollback, rollback-verify,
 replay and closing an admitted rotation are unavailable in this increment.
 Use only in a disposable laboratory. See [the procedure](CLI.md#podman-rotation-apply).

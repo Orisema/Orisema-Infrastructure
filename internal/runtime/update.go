@@ -22,6 +22,30 @@ import (
 
 var podmanContainerID = regexp.MustCompile("^[a-f0-9]{64}$")
 
+// ImageID accepts only full local IDs, never tags, short IDs or repo digests.
+func ImageID(raw string) string {
+	id := strings.TrimPrefix(raw, "sha256:")
+	if !podmanContainerID.MatchString(id) {
+		return ""
+	}
+	return id
+}
+
+// MatchesLocalImage resolves the current reference locally without pulling.
+func (c Client) MatchesLocalImage(ctx context.Context, ref, expected string) bool {
+	if expected == "" || ImageID(expected) != expected || ref == "" {
+		return false
+	}
+	bin := c.Binary
+	if bin == "" {
+		bin = "podman"
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin, "image", "inspect", "--format", "{{.Id}}", "--", ref).Output()
+	return err == nil && ImageID(strings.TrimSpace(string(out))) == expected
+}
+
 // RenameContainer performs only a Podman rename. Callers must persist intent
 // and verify ownership before invoking it.
 func (c Client) RenameContainer(ctx context.Context, from, to string) error {
@@ -53,7 +77,12 @@ func (c Client) CreateUpdateCandidateWithResolved(ctx context.Context, app strin
 
 // CreateRotationCandidate accepts only immutable external Podman IDs.
 // Never return runtime diagnostics or parse stderr as a candidate ID.
-func (c Client) CreateRotationCandidate(ctx context.Context, app string, service manifest.Service, mounts []secrets.ResolvedMount, networkBindings []networks.ResolvedBinding) (string, error) {
+func (c Client) CreateRotationCandidate(ctx context.Context, app, imageID string, service manifest.Service, mounts []secrets.ResolvedMount, networkBindings []networks.ResolvedBinding) (string, error) {
+	if imageID == "" || ImageID(imageID) != imageID {
+		return "", fmt.Errorf("invalid authorized image ID")
+	}
+	// Copy by value: the approved reference remains unchanged in the manifest.
+	service.Image = imageID
 	if len(mounts) == 0 || len(mounts) != len(service.Secrets) {
 		return "", fmt.Errorf("incomplete rotation bindings")
 	}

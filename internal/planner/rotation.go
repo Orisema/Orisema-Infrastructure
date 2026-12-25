@@ -17,6 +17,7 @@ import (
 // RotationEvidence carries allowlisted metadata between inspection and the
 // journal. It is excluded from serialized plan output.
 type RotationEvidence struct {
+	ImageID       string `json:"imageId,omitempty"`
 	Name          string `json:"name"`
 	Target        string `json:"target"`
 	PreviousID    string `json:"previousId"`
@@ -41,7 +42,8 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 			}
 		}
 	}
-	if matches != 1 || item.ID == "" || (item.Name != "" && strings.TrimPrefix(item.Name, "/") != name) || len(mounts) != len(svc.Secrets) {
+	imageID := runtime.ImageID(item.ImageID)
+	if imageID == "" || matches != 1 || item.ID == "" || (item.Name != "" && strings.TrimPrefix(item.Name, "/") != name) || len(mounts) != len(svc.Secrets) {
 		return RotationEvidence{}, "", false
 	}
 	labels := item.Config.Labels
@@ -90,7 +92,7 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 		if err != nil {
 			return RotationEvidence{}, "", false
 		}
-		diff = RotationEvidence{Name: m.Name, Target: m.Target, PreviousID: old, DesiredID: m.Identity, ServiceDigest: fmt.Sprintf("%x", sha256.Sum256(data))}
+		diff = RotationEvidence{ImageID: imageID, Name: m.Name, Target: m.Target, PreviousID: old, DesiredID: m.Identity, ServiceDigest: fmt.Sprintf("%x", sha256.Sum256(data))}
 		reason = fmt.Sprintf("name=%s target=%s provider=podman (read-only, separate authorization and apply required)", m.Name, m.Target)
 	}
 	return diff, reason, reason != ""

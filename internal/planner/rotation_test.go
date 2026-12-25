@@ -16,7 +16,7 @@ import (
 )
 
 func TestRotationEligibility(t *testing.T) {
-	for _, tc := range []string{"single", "unchanged sibling", "legacy", "renamed", "target", "file", "missing", "removed", "multiple", "services", "image", "health", "restart", "ports", "network", "matching network ID", "changed network ID", "missing network ID", "environment", "ownership", "empty ID", "invalid old", "invalid new", "ambiguous", "inconsistent inspect", "extra evidence", "same identity"} {
+	for _, tc := range []string{"single", "unchanged sibling", "legacy", "renamed", "target", "file", "missing", "removed", "multiple", "services", "image", "missing image ID", "short image ID", "health", "restart", "ports", "network", "matching network ID", "changed network ID", "missing network ID", "environment", "ownership", "empty ID", "invalid old", "invalid new", "ambiguous", "inconsistent inspect", "extra evidence", "same identity"} {
 		t.Run(tc, func(t *testing.T) {
 			old, newID := strings.Repeat("a", 25), strings.Repeat("b", 25)
 			svc := manifest.Service{Name: "web", Image: "nginx:1", Healthcheck: &manifest.Healthcheck{Command: "true", Interval: "30s", Timeout: "5s", Retries: 3}, Secrets: []manifest.SecretBinding{{Name: "token", Target: "key"}}}
@@ -26,6 +26,7 @@ func TestRotationEligibility(t *testing.T) {
 				t.Fatal(err)
 			}
 			item.ID = "container"
+			item.ImageID = strings.Repeat("3", 64)
 			item.Config.Image = svc.Image
 			labels := map[string]string{"dev.orisema.managed": "true", "dev.orisema.app": "demo", "dev.orisema.service": "web", "dev.orisema.secret.key": "podman:" + old, runtime.SecretBindingPrefix + "key": "podman:token"}
 			item.Config.Labels = labels
@@ -67,6 +68,10 @@ func TestRotationEligibility(t *testing.T) {
 					sibling = newID
 				}
 				mounts = append(mounts, secrets.ResolvedMount{Name: "other", Target: "other", Identity: sibling, Provider: secrets.ProviderPodman})
+			case "missing image ID":
+				item.ImageID = ""
+			case "short image ID":
+				item.ImageID = "abc123"
 			case "image":
 				item.Config.Image = "nginx:2"
 			case "health":

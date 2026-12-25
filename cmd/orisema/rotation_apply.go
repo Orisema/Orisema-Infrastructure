@@ -39,6 +39,9 @@ func (r *rotationApply) bindings(ctx context.Context) (map[string][]secrets.Reso
 	if err != nil || !reflect.DeepEqual(m, r.original) {
 		return nil, nil, errRotationChanged
 	}
+	if !r.client.MatchesLocalImage(ctx, m.Services[0].Image, r.authorized.Intent.Rotation.ImageID) {
+		return nil, nil, errRotationChanged
+	}
 	nets, err := resolveManifestNetworks(ctx, m)
 	if err != nil {
 		return nil, nil, errRotationChanged
@@ -123,7 +126,7 @@ func (r *rotationApply) stopped(ctx context.Context, op operation.Operation, ren
 		return false
 	}
 	item, err := r.client.Inspect(ctx, name)
-	return err == nil && item.ID == res.ID && strings.TrimPrefix(item.Name, "/") == name && runtime.Owned(item, op.Application, res.Service) && !item.State.Running && (item.State.Status == "exited" || item.State.Status == "stopped")
+	return err == nil && runtime.ImageID(item.ImageID) == op.Intent.Rotation.ImageID && item.ID == res.ID && strings.TrimPrefix(item.Name, "/") == name && runtime.Owned(item, op.Application, res.Service) && !item.State.Running && (item.State.Status == "exited" || item.State.Status == "stopped")
 }
 
 func (r *rotationApply) execute(op operation.Operation) (operation.Operation, error) {
@@ -165,7 +168,7 @@ func (r *rotationApply) execute(op operation.Operation) (operation.Operation, er
 	if err != nil {
 		return op, err
 	}
-	candidate, err := r.client.CreateRotationCandidate(ctx, op.Application, r.original.Services[0], mounts[res.Service], nets[res.Service])
+	candidate, err := r.client.CreateRotationCandidate(ctx, op.Application, op.Intent.Rotation.ImageID, r.original.Services[0], mounts[res.Service], nets[res.Service])
 	if err != nil {
 		return op, errRotationChanged
 	}

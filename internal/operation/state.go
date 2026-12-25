@@ -10,6 +10,7 @@ import "fmt"
 type State string
 
 const (
+	ReviewClosed     State = "REVIEW_CLOSED"
 	Pending          State = "PENDING"
 	Preparing        State = "PREPARING"
 	Applying         State = "APPLYING"
@@ -35,7 +36,7 @@ var transitions = map[State]map[State]bool{
 
 func ValidState(state State) bool {
 	_, ok := transitions[state]
-	return ok || state == Completed || state == RolledBack
+	return ok || state == ReviewClosed || state == Completed || state == RolledBack
 }
 
 func ValidateTransition(from, to State) error {
@@ -48,4 +49,6 @@ func ValidateTransition(from, to State) error {
 	return nil
 }
 
-func (state State) Terminal() bool { return state == Completed || state == RolledBack }
+func (state State) Terminal() bool {
+	return state == ReviewClosed || state == Completed || state == RolledBack
+}

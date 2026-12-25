@@ -457,7 +457,7 @@ func secretConsumers(ctx context.Context, identity string) ([]string, error) {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, "Usage: orisema version OR orisema doctor <manifest.yaml> --journal <directory> OR orisema recover operation <manifest.yaml> --journal <directory> --operation <id> OR orisema <validate|plan|status|diagnose> <manifest.yaml> OR orisema deploy --journal <absolute-directory> <manifest.yaml> OR orisema secret <create|list|inspect|remove> ... OR orisema update <plan|prepare|authorize|apply|verify|rollback|rollback-verify> ... OR orisema backup <create|verify|restore> ... OR orisema host check <registry.yaml> <alias> OR orisema remote <status|logs> ... --audit <absolute-path> OR orisema logs <manifest.yaml> <service> OR orisema <start|stop> --journal <absolute-directory> <manifest.yaml> <service> OR orisema operation <init|diagnose> --journal <absolute-directory> OR orisema recover <init|history|plan|prepare|apply|verify|reconcile|record> ...")
+	fmt.Fprintln(w, "Usage: orisema version OR orisema doctor <manifest.yaml> --journal <directory> OR orisema recover operation <manifest.yaml> --journal <directory> --operation <id> OR orisema <validate|plan|status|diagnose> <manifest.yaml> OR orisema deploy --journal <absolute-directory> <manifest.yaml> OR orisema secret <create|list|inspect|remove> ... OR orisema update <plan|prepare|authorize|close-rotation|apply|verify|rollback|rollback-verify> ... OR orisema backup <create|verify|restore> ... OR orisema host check <registry.yaml> <alias> OR orisema remote <status|logs> ... --audit <absolute-path> OR orisema logs <manifest.yaml> <service> OR orisema <start|stop> --journal <absolute-directory> <manifest.yaml> <service> OR orisema operation <init|diagnose> --journal <absolute-directory> OR orisema recover <init|history|plan|prepare|apply|verify|reconcile|record> ...")
 	fmt.Fprintln(w, "Public command paths:")
 	for _, command := range publicCommandPaths {
 		fmt.Fprintf(w, "  %s\n", command)
@@ -468,7 +468,7 @@ var publicCommandPaths = []string{
 	"help", "version", "validate", "plan", "status", "diagnose", "logs", "doctor",
 	"deploy", "start", "stop", "operation init", "operation diagnose",
 	"secret create", "secret list", "secret inspect", "secret remove",
-	"update plan", "update prepare", "update authorize", "update apply", "update verify", "update rollback", "update rollback-verify",
+	"update plan", "update prepare", "update authorize", "update close-rotation", "update apply", "update verify", "update rollback", "update rollback-verify",
 	"backup create", "backup verify", "backup restore", "host check", "remote status", "remote logs",
 	"recover operation", "recover init", "recover history", "recover plan", "recover prepare", "recover apply", "recover verify", "recover reconcile", "recover record",
 }
@@ -1166,8 +1166,12 @@ func createPrefix(args []string) bool {
 }
 
 func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 8 && args[1] == "close-rotation" && args[4] == "--journal" && args[6] == "--operation" {
+		return closeRotationReview(args, stdin, stdout, stderr)
+	}
 	planOnly := len(args) == 3 && args[1] == "plan"
-	prepare := len(args) == 6 && args[1] == "prepare" && args[4] == "--journal"
+	rotationPrepare := len(args) == 7 && args[6] == "--secret-rotation"
+	prepare := (len(args) == 6 || rotationPrepare) && args[1] == "prepare" && args[4] == "--journal"
 	authorize := len(args) == 8 && args[1] == "authorize" && args[4] == "--journal" && args[6] == "--operation"
 	apply := len(args) == 8 && args[1] == "apply" && args[4] == "--journal" && args[6] == "--operation"
 	verify := len(args) == 8 && args[1] == "verify" && args[4] == "--journal" && args[6] == "--operation"
@@ -1194,6 +1198,7 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		}
 	}
 	configured := !planOnly && manifestServiceHasBindings(m, args[3])
+	rotationAuthorization := false
 	publicConfigurationAuthorization := false
 	publicConfigurationExecution := false
 	if verify {
@@ -1221,9 +1226,12 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			fmt.Fprintln(stderr, "error: operation intent does not match the requested manifest and service")
 			return 1
 		}
+		rotationAuthorization = op.SecretRotationIntent()
 		publicConfigurationAuthorization = op.PublicConfigurationIntent()
 		confirmation := "AUTHORIZE UPDATE " + m.Name + "/" + service
-		if publicConfigurationAuthorization {
+		if rotationAuthorization {
+			confirmation = "AUTHORIZE SECRET ROTATION " + m.Name + "/" + service + " " + id
+		} else if publicConfigurationAuthorization {
 			confirmation = "AUTHORIZE PUBLIC CONFIG " + m.Name + "/" + service + " " + id
 		}
 		fmt.Fprintf(stdout, "Type %s to authorize preparation: ", confirmation)
@@ -1243,6 +1251,10 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		op, err := readStore.Load(id)
 		if err != nil || op.Intent == nil || op.Authorization == nil || op.State != operation.Preparing || op.Application != m.Name || op.Intent.Service != service {
 			fmt.Fprintln(stderr, "error: operation is not an authorized PREPARING intent for this manifest and service")
+			return 1
+		}
+		if op.SecretRotationIntent() {
+			fmt.Fprintln(stderr, "secret rotation execution is unavailable; no changes made")
 			return 1
 		}
 		publicConfigurationExecution = op.PublicConfigurationIntent()
@@ -1431,7 +1443,13 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 				break
 			}
 		}
-		if candidate == nil || candidate.Action != updateplan.Candidate && (!publicConfigurationAuthorization || candidate.Action != updateplan.PublicConfigPrepare) {
+		expectedAction := updateplan.Candidate
+		if rotationAuthorization {
+			expectedAction = updateplan.SecretRotationPlan
+		} else if publicConfigurationAuthorization {
+			expectedAction = updateplan.PublicConfigPrepare
+		}
+		if candidate == nil || candidate.Action != expectedAction {
 			reason := "service is not an update candidate"
 			if candidate != nil {
 				reason = candidate.Reason
@@ -1440,7 +1458,14 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			return 1
 		}
 		var fingerprint string
-		if publicConfigurationAuthorization {
+		if rotationAuthorization {
+			req := operation.UpdateIntentRequest{Application: m.Name, Service: service, ResourceName: candidate.Name, ResourceID: candidate.CurrentID, CurrentImage: candidate.CurrentImage, TargetImage: candidate.TargetImage, Bindings: updateBindingEvidence(m, service, resolvedSecrets, resolvedNetworks)}
+			var fresh *operation.UpdateIntent
+			fresh, err = operation.RotationIntent(req, candidate.Rotation)
+			if err == nil {
+				fingerprint = fresh.PlanFingerprint
+			}
+		} else if publicConfigurationAuthorization {
 			bindings := updateBindingEvidence(m, candidate.Service, resolvedSecrets, resolvedNetworks)
 			if bindings == nil {
 				err = errors.New("public configuration evidence is missing")
@@ -1461,7 +1486,9 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			return 1
 		}
 		var op operation.Operation
-		if publicConfigurationAuthorization {
+		if rotationAuthorization {
+			op, err = store.AuthorizeRotationIntent(id, fingerprint, observed, time.Time{})
+		} else if publicConfigurationAuthorization {
 			op, err = store.AuthorizePublicConfigurationIntent(id, fingerprint, observed, time.Time{})
 		} else {
 			op, err = store.AuthorizeUpdateIntent(id, fingerprint, observed, time.Time{})
@@ -1487,7 +1514,12 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			fmt.Fprintf(stderr, "error: service %q not declared in manifest\n", service)
 			return 1
 		}
-		if candidate.Action != updateplan.Candidate && candidate.Action != updateplan.PublicConfigPrepare {
+		if rotationPrepare {
+			if candidate.Action != updateplan.SecretRotationPlan || candidate.Rotation == nil {
+				fmt.Fprintln(stderr, "secret rotation requires exclusive eligible drift")
+				return 1
+			}
+		} else if candidate.Action != updateplan.Candidate && candidate.Action != updateplan.PublicConfigPrepare {
 			fmt.Fprintf(stderr, "update intent blocked for %s: %s\n", candidate.Name, candidate.Reason)
 			return 1
 		}
@@ -1507,7 +1539,9 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			Bindings: updateBindingEvidence(m, candidate.Service, resolvedSecrets, resolvedNetworks),
 		}
 		var op operation.Operation
-		if candidate.Action == updateplan.PublicConfigPrepare {
+		if rotationPrepare {
+			op, err = store.CreateRotationIntent(request, candidate.Rotation)
+		} else if candidate.Action == updateplan.PublicConfigPrepare {
 			op, err = store.CreatePublicConfigurationIntent(request, candidate.DifferenceFingerprint)
 		} else {
 			op, err = store.CreateUpdateIntent(request)
@@ -1518,7 +1552,9 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		}
 		fmt.Fprintf(stdout, "Update intent persisted: %s\n", op.ID)
 		fmt.Fprintf(stdout, "Plan fingerprint: %s\n", op.Intent.PlanFingerprint)
-		if candidate.Action == updateplan.PublicConfigPrepare {
+		if rotationPrepare {
+			fmt.Fprintln(stdout, "Secret rotation review only. Execution is blocked. Use update close-rotation to release the application.")
+		} else if candidate.Action == updateplan.PublicConfigPrepare {
 			fmt.Fprintln(stdout, "Review-only public configuration intent persisted. Authorization and runtime mutation remain blocked.")
 		} else {
 			fmt.Fprintln(stdout, "No confirmation requested, image pulled, or runtime changes made.")
@@ -2476,4 +2512,34 @@ func runRecoveryRecord(args []string, stdout, stderr io.Writer) int {
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
+}
+
+// Closing a review must remain possible if the original manifest or external
+// secret is no longer available. No runtime client is needed.
+func closeRotationReview(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	app, service, journal, id := args[2], args[3], args[5], args[7]
+	reader, err := operation.OpenExistingStore(journal)
+	if err != nil || reader.CheckContinuation(app, id) != nil {
+		fmt.Fprintln(stderr, "rotation review unavailable")
+		return 1
+	}
+	op, err := reader.Load(id)
+	if err != nil || !op.SecretRotationIntent() || op.Application != app || op.Intent.Service != service {
+		fmt.Fprintln(stderr, "rotation review does not match")
+		return 1
+	}
+	confirmation := "CLOSE SECRET ROTATION " + app + "/" + service + " " + id
+	fmt.Fprintf(stdout, "Type %s to close without execution: ", confirmation)
+	answer, err := bufio.NewReader(stdin).ReadString('\n')
+	if err != nil || strings.TrimSpace(answer) != confirmation {
+		fmt.Fprintln(stderr, "cancelled; journal unchanged")
+		return 1
+	}
+	store, err := operation.OpenStore(journal)
+	if err != nil || store.CloseRotationReview(id, app, service) != nil {
+		fmt.Fprintln(stderr, "rotation review closure blocked")
+		return 1
+	}
+	fmt.Fprintln(stdout, "REVIEW_CLOSED; no runtime changes made.")
+	return 0
 }

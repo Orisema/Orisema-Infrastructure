@@ -193,5 +193,14 @@ multiple changes and combined drift are ineligible.
 
 The diagnostic fingerprint binds the changed identities to the managed
 container, application, service and binding. It grants no authority. The
-underlying action remains DRIFT. No new journal format, confirmation or
-execution path is available. `update prepare` rejects the rotation.
+underlying action remains DRIFT. Plain `update prepare` rejects the rotation.
+
+## Beta 2.3 — optional review journal
+
+Only `update prepare ... --secret-rotation` writes
+`orisema-update-intent-v4-secret-rotation`. No manifest change or conversion of
+v2/v3 records is required. Older binaries cannot read a store containing v4,
+including closed reviews. Keep a compatible binary for the entire store.
+Authorization is valid only for the prepared evidence. A review can end in
+`REVIEW_CLOSED`, which records no execution or health result. Apply, verify
+and rollback are unavailable for v4. See [CLI](CLI.md#secret-rotation-review).

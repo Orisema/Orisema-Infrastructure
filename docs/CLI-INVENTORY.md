@@ -172,6 +172,8 @@ Syntax: `orisema update prepare <manifest.yaml> <service> --journal
 intent without confirmation or Podman mutation. Beta 1 additionally permits a
 review-only intent for exclusive `PUBLIC_CONFIG` drift on an otherwise
 unconfigured service; it stores names and fingerprints without values.
+Append `--secret-rotation` after the directory to prepare only an eligible
+Podman rotation. The v4 review reserves the application until closed.
 
 <!-- command: update authorize -->
 ### `orisema update authorize`
@@ -182,6 +184,17 @@ exact authorization confirmation. It still makes no Podman change.
 Public-configuration intents require application, service and operation ID in
 the confirmation and may advance only to non-executable `PREPARING` after fresh
 evidence matches.
+
+For v4 use `AUTHORIZE SECRET ROTATION application/service operation-id`.
+Execution remains blocked even after authorization.
+
+<!-- command: update close-rotation -->
+### `orisema update close-rotation`
+
+Syntax: `orisema update close-rotation <application> <service> --journal
+<directory> --operation <id>`. Journal only. Confirm with
+`CLOSE SECRET ROTATION application/service operation-id` to close a pending
+or authorized v4 review and release the application without runtime effects.
 
 <!-- command: update apply -->
 ### `orisema update apply`

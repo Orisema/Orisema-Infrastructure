@@ -444,3 +444,9 @@ func mappingValue(node *yaml.Node, key string) *yaml.Node {
 func ValidSecretBinding(name, target string) bool {
 	return identifier.MatchString(name) && identifier.MatchString(target)
 }
+
+// ValidIdentifier checks logical application, service and binding names.
+func ValidIdentifier(name string) bool { return identifier.MatchString(name) }
+
+// ValidEnvironmentName checks public environment metadata.
+func ValidEnvironmentName(name string) bool { return environmentName.MatchString(name) }

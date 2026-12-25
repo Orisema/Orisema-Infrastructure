@@ -12,6 +12,8 @@ import (
 	"reflect"
 	"sort"
 	"time"
+
+	"github.com/Orisema/Orisema-Infrastructure/internal/planner"
 )
 
 var updateComparedFields = []string{"ownership", "container-id", "ports", "healthcheck", "restart-policy", "configured-image"}
@@ -46,16 +48,17 @@ type UpdateBindingEvidence struct {
 }
 
 type UpdateIntent struct {
-	Contract                 string                 `json:"contract,omitempty"`
-	Service                  string                 `json:"service"`
-	CurrentImage             string                 `json:"currentImage"`
-	TargetImage              string                 `json:"targetImage"`
-	ComparedFields           []string               `json:"comparedFields"`
-	PlanFingerprint          string                 `json:"planFingerprint"`
-	Bindings                 *UpdateBindingEvidence `json:"bindings,omitempty"`
-	ConfigurationFingerprint string                 `json:"configurationFingerprint,omitempty"`
-	DifferenceFingerprint    string                 `json:"differenceFingerprint,omitempty"`
-	PlannedAt                time.Time              `json:"plannedAt"`
+	Rotation                 *planner.RotationEvidence `json:"rotation,omitempty"`
+	Contract                 string                    `json:"contract,omitempty"`
+	Service                  string                    `json:"service"`
+	CurrentImage             string                    `json:"currentImage"`
+	TargetImage              string                    `json:"targetImage"`
+	ComparedFields           []string                  `json:"comparedFields"`
+	PlanFingerprint          string                    `json:"planFingerprint"`
+	Bindings                 *UpdateBindingEvidence    `json:"bindings,omitempty"`
+	ConfigurationFingerprint string                    `json:"configurationFingerprint,omitempty"`
+	DifferenceFingerprint    string                    `json:"differenceFingerprint,omitempty"`
+	PlannedAt                time.Time                 `json:"plannedAt"`
 }
 
 type UpdateIntentRequest struct {
@@ -297,16 +300,19 @@ func (s *Store) CreatePublicConfigurationIntent(request UpdateIntentRequest, dif
 // PREPARING. Confirmation is a CLI concern; this method only accepts exact
 // plan and resource evidence and never accesses or mutates a runtime.
 func (s *Store) AuthorizeUpdateIntent(id, planFingerprint string, observedResources []Resource, at time.Time) (Operation, error) {
-	return s.authorizeUpdateIntent(id, planFingerprint, observedResources, at, false)
+	return s.authorizeUpdateIntent(id, planFingerprint, observedResources, at, "")
 }
 
 // AuthorizePublicConfigurationIntent advances only a v3 prepare-only intent.
 // It records authorization but does not make the intent executable.
 func (s *Store) AuthorizePublicConfigurationIntent(id, planFingerprint string, observedResources []Resource, at time.Time) (Operation, error) {
-	return s.authorizeUpdateIntent(id, planFingerprint, observedResources, at, true)
+	return s.authorizeUpdateIntent(id, planFingerprint, observedResources, at, updateIntentV3PublicConfig)
 }
 
-func (s *Store) authorizeUpdateIntent(id, planFingerprint string, observedResources []Resource, at time.Time, publicConfiguration bool) (Operation, error) {
+func (s *Store) authorizeUpdateIntent(id, planFingerprint string, observedResources []Resource, at time.Time, contract string) (Operation, error) {
+	if !safeID.MatchString(id) {
+		return Operation{}, errors.New("invalid operation ID")
+	}
 	var result Operation
 	err := s.withLock("."+id+".lock", func() error {
 		op, err := s.Load(id)
@@ -315,6 +321,10 @@ func (s *Store) authorizeUpdateIntent(id, planFingerprint string, observedResour
 		}
 		if op.State != Pending || op.Intent == nil || op.Authorization != nil {
 			return errors.New("update intent is not pending authorization")
+		}
+		publicConfiguration := contract == updateIntentV3PublicConfig
+		if (contract == rotationContract) != op.SecretRotationIntent() {
+			return errors.New("secret rotation requires its own authorization")
 		}
 		if op.Intent.Contract == updateIntentV3PublicConfig && !publicConfiguration {
 			return errors.New("public configuration intent is review-only and cannot be authorized")
@@ -346,6 +356,9 @@ func (s *Store) authorizeUpdateIntent(id, planFingerprint string, observedResour
 		observed := append([]Resource(nil), observedResources...)
 		op.Authorization = &UpdateAuthorization{At: at, PlanFingerprint: planFingerprint, ObservedResources: observed, ResourceEvidence: evidence}
 		detail := "plan and resource evidence revalidated"
+		if op.SecretRotationIntent() {
+			detail = "secret rotation evidence revalidated; execution blocked"
+		}
 		if publicConfiguration {
 			detail = "public configuration plan and resource evidence revalidated; runtime execution remains blocked"
 		}
@@ -369,6 +382,12 @@ func validateUpdateIntent(op Operation) error {
 		return nil
 	}
 	intent := op.Intent
+	if op.SecretRotationIntent() {
+		return validateRotation(op)
+	}
+	if intent.Rotation != nil {
+		return errors.New("unexpected rotation evidence")
+	}
 	publicConfigPrepare := intent.Contract == updateIntentV3PublicConfig
 	if publicConfigPrepare {
 		validState := op.State == Pending && op.Authorization == nil && op.Execution == nil ||

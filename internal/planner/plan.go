@@ -17,6 +17,7 @@ const (
 )
 
 type Step struct {
+	Rotation         *RotationEvidence `json:"-"`
 	Name             string
 	Image            string
 	CurrentImage     string

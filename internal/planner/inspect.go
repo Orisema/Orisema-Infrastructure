@@ -96,10 +96,10 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 			reasons = append(reasons, "unexpected public configuration metadata")
 		}
 		expectedNetworkLabels := make(map[string]string, len(networkBindings))
-		expectedNetworkNames := make(map[string]bool, len(networkBindings))
+		expectedNetworkIDs := make(map[string]string, len(networkBindings))
 		for _, binding := range networkBindings {
 			expectedNetworkLabels["dev.orisema.network."+binding.Name] = string(binding.Provider) + ":" + binding.Identity + ":" + binding.Driver
-			expectedNetworkNames[binding.Locator] = true
+			expectedNetworkIDs[binding.Locator] = binding.Identity
 		}
 		for key, expected := range expectedNetworkLabels {
 			if labels[key] != expected {
@@ -115,30 +115,48 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 				}
 			}
 		}
+		// Older Podman versions may omit the endpoint ID. Keep the existing
+		// attachment check for legacy flows, but require exact IDs for rotation.
+		networkIDsMatch := true
 		if len(networkBindings) != 0 {
 			actualNetworks := inspected.NetworkSettings.Networks
-			if len(actualNetworks) != len(expectedNetworkNames) {
+			if len(actualNetworks) != len(expectedNetworkIDs) {
 				reasons = append(reasons, "network attachment count differs")
 			} else {
-				for locator := range expectedNetworkNames {
-					if _, ok := actualNetworks[locator]; !ok {
+				for locator, expectedID := range expectedNetworkIDs {
+					endpoint, ok := actualNetworks[locator]
+					if !ok {
 						reasons = append(reasons, "network attachment differs")
 						break
+					}
+					if expectedID == "" || endpoint.NetworkID != expectedID {
+						networkIDsMatch = false
 					}
 				}
 			}
 		}
+		expectedBindings := make(map[string]string, len(mounts))
 		expectedSecretLabels := make(map[string]string, len(mounts))
 		for _, mount := range mounts {
+			expectedBindings[runtime.SecretBindingPrefix+mount.Target] = string(mount.Provider) + ":" + mount.Name
 			expectedSecretLabels["dev.orisema.secret."+mount.Target] = string(mount.Provider) + ":" + mount.Identity
 		}
 		for key, expected := range expectedSecretLabels {
 			if labels[key] != expected {
 				reasons = append(reasons, "secret binding metadata differs")
+				if !networkIDsMatch {
+					reasons = append(reasons, "network attachment differs")
+				}
 				break
 			}
 		}
 		for key := range labels {
+			if strings.HasPrefix(key, runtime.SecretBindingPrefix) {
+				if expected, ok := expectedBindings[key]; !ok || labels[key] != expected {
+					reasons = append(reasons, "unexpected secret binding metadata")
+					break
+				}
+			}
 			if strings.HasPrefix(key, "dev.orisema.secret.") {
 				if _, ok := expectedSecretLabels[key]; !ok {
 					reasons = append(reasons, "unexpected secret binding metadata")
@@ -207,6 +225,12 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 		}
 		if actualRestartName != expectedRestartName || actualRestart.MaximumRetryCount != expectedRestartRetries {
 			reasons = append(reasons, "restart policy differs")
+		}
+		if len(reasons) == 1 && reasons[0] == "secret binding metadata differs" && len(m.Services) == 1 && svc.Healthcheck != nil {
+			if d, reason, ok := rotationDifference(m.Name, svc, inspected, mounts, existing); ok {
+				steps = append(steps, Step{Name: name, Image: svc.Image, CurrentImage: inspected.Config.Image, CurrentID: inspected.ID, Action: Drift, Differences: reasons, TypedDifferences: []Difference{d}, Reason: reason})
+				continue
+			}
 		}
 		if len(reasons) > 0 {
 			steps = append(steps, Step{Name: name, Image: svc.Image, CurrentImage: inspected.Config.Image, CurrentID: inspected.ID, Action: Drift, Differences: append([]string(nil), reasons...), TypedDifferences: classifyDifferences(reasons), Reason: strings.Join(reasons, ", ")})

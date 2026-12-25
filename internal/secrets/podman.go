@@ -15,6 +15,9 @@ import (
 
 var podmanSecretIdentity = regexp.MustCompile(`^[a-f0-9]{25,64}$`)
 
+// ValidPodmanIdentity checks persisted IDs against the same format as live metadata.
+func ValidPodmanIdentity(id string) bool { return podmanSecretIdentity.MatchString(id) }
+
 // PodmanInspector reads the default metadata-only secret representation. It
 // deliberately exposes no flag or method corresponding to --showsecret.
 type PodmanInspector struct {

@@ -170,3 +170,28 @@ It does **not** confirm:
 
 A stopped or unhealthy container can correctly remain `NOOP`. Orisema keeps
 declarative comparison, operational diagnosis and recovery evidence separate.
+
+## Beta 2.2 — read-only secret rotation (#186)
+
+New deployments and update candidates add a label for each declared mount,
+`dev.orisema.secret-binding.<target>=<provider>:<logical-name>`. The existing
+`dev.orisema.secret.<target>` identity label remains unchanged. Neither label
+stores a locator or a secret value. Legacy containers keep their existing
+identity comparison. Missing binding evidence prevents rotation planning.
+There is no automatic backfill or relabeling.
+
+Both `plan` and `update plan` report `SECRET_ROTATION_PLAN` for a single
+managed service with a declared healthcheck and exactly one changed Podman
+identity. Every binding must retain its logical name, target and Podman
+provider. Other managed fields must match under the NOOP comparison above.
+For rotation, each declared network attachment must also report the full
+resolved `NetworkID`. A missing or different ID adds network drift even when
+the name and label match. Image-only updates retain the existing checks
+of network labels, attachment names and resolved identities.
+Missing or inconsistent evidence, file mounts, added or removed bindings,
+multiple changes and combined drift are ineligible.
+
+The diagnostic fingerprint binds the changed identities to the managed
+container, application, service and binding. It grants no authority. The
+underlying action remains DRIFT. No new journal format, confirmation or
+execution path is available. `update prepare` rejects the rotation.

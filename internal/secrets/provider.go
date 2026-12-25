@@ -74,7 +74,7 @@ func ResolveManifest(ctx context.Context, m *manifest.Manifest, inspectors map[P
 				var err error
 				item, err = inspector.InspectMetadata(ctx, Reference{Provider: provider, Locator: locator})
 				if err != nil {
-					return nil, fmt.Errorf("service %q secret %q: inspect %s reference %q: %w", service.Name, binding.Name, provider, locator, err)
+					return nil, fmt.Errorf("service %q secret %q: inspect %s metadata failed", service.Name, binding.Name, provider)
 				}
 				if item.Provider != provider || item.Locator != locator || item.Identity == "" {
 					return nil, fmt.Errorf("service %q secret %q: provider returned mismatched metadata", service.Name, binding.Name)

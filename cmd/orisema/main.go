@@ -140,6 +140,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintf(stdout, "Read-only Podman plan for %q:\n", m.Name)
 		for _, step := range planner.BuildInspectedResolvedRuntime(context.Background(), m, containers, runtime.Client{}, resolved, resolvedNetworks) {
+			if len(step.TypedDifferences) == 1 && step.TypedDifferences[0].Kind == planner.DifferenceRotation {
+				fmt.Fprintf(stdout, "  [%s] %s: %s\n", updateplan.SecretRotationPlan, step.Name, step.Reason)
+				continue
+			}
 			fmt.Fprintf(stdout, "  [%s] %s: %s (%s)\n", step.Action, step.Name, step.Image, step.Reason)
 		}
 		fmt.Fprintln(stdout, "NOOP checks ownership labels, configured image reference, ports, healthcheck, restart policy, resolved secret metadata, declared public configuration and network bindings; live health and other settings are not verified. No changes made.")

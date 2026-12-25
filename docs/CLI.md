@@ -99,8 +99,7 @@ does not infer causality.
 The `plan` command inspects Podman and compares selected declared fields only. It does not reserve ports or provide full configuration equivalence; see [PLANNING.md](PLANNING.md).
 
 `update plan` is also read-only. It reports `UPDATE_CANDIDATE` only for exact
-managed ownership plus image-only drift and a declared healthcheck. Every other
-difference is blocked. Drift output includes only closed difference categories
+managed ownership plus image-only drift and a declared healthcheck. Secret rotation and public configuration have separate classifications. Drift output includes only closed difference categories
 and a deterministic fingerprint of value-free metadata; it never includes
 secret values or private file locators. The new categories are evidence for
 review and do not make configuration drift eligible. The command does not
@@ -129,6 +128,37 @@ application/service operation-id`; image, configuration fingerprint, container
 identity and ownership must still match. The command performs no runtime
 mutation, and the resulting public-configuration intent is not executable in
 this increment.
+
+### Secret rotation review
+
+For a single eligible Podman binding, inspect the read-only plan first.
+The opt-in preparation command reserves the application in its normal
+journal. Keep the returned operation ID. The journal stores immutable IDs,
+logical names, targets, providers and digests, never secret values or
+provider locators.
+
+```sh
+orisema update plan app.yaml
+orisema update prepare app.yaml web --journal "$journal" --secret-rotation
+orisema update authorize app.yaml web --journal "$journal" --operation "$id"
+orisema update close-rotation demo web --journal "$journal" --operation "$id"
+```
+
+For application `demo`, type `AUTHORIZE SECRET ROTATION demo/web <id>`
+using the actual ID. Within five minutes of preparation the CLI repeats
+inspection and resolution, checking the container, both secret identities,
+ownership, all bindings and service configuration. A changed plan requires
+closing the old review and preparing another. Even a reordering of service
+declarations can change the service digest. Authorization records
+`PREPARING` and cannot execute the rotation.
+
+Close a pending, expired or authorized review with
+`CLOSE SECRET ROTATION demo/web <id>`. Closing uses the application name
+instead of a manifest path and requires no Podman access. It retains
+`REVIEW_CLOSED` history and releases the reservation. Expiry alone does
+not release it. Never delete journal files to release an application.
+
+### Applying an executable update
 
 `update apply` requires a fresh authorized `PREPARING` intent and the exact
 confirmation `APPLY UPDATE application/service`. It revalidates the complete

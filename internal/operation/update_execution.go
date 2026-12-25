@@ -28,7 +28,7 @@ func (s *Store) BeginUpdateExecution(id, planFingerprint, backupName string, obs
 		if err != nil {
 			return err
 		}
-		if op.State != Preparing || op.Intent == nil || op.Authorization == nil || op.Execution != nil {
+		if op.SecretRotationIntent() || op.State != Preparing || op.Intent == nil || op.Authorization == nil || op.Execution != nil {
 			return errors.New("update intent is not ready for execution")
 		}
 		if at.IsZero() {

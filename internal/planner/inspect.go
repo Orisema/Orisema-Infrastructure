@@ -228,7 +228,7 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 		}
 		if len(reasons) == 1 && reasons[0] == "secret binding metadata differs" && len(m.Services) == 1 && svc.Healthcheck != nil {
 			if d, reason, ok := rotationDifference(m.Name, svc, inspected, mounts, existing); ok {
-				steps = append(steps, Step{Name: name, Image: svc.Image, CurrentImage: inspected.Config.Image, CurrentID: inspected.ID, Action: Drift, Differences: reasons, TypedDifferences: []Difference{d}, Reason: reason})
+				steps = append(steps, Step{Name: name, Image: svc.Image, CurrentImage: inspected.Config.Image, CurrentID: inspected.ID, Action: Drift, Differences: reasons, TypedDifferences: []Difference{d.Difference(m.Name, svc.Name, inspected.ID)}, Rotation: &d, Reason: reason})
 				continue
 			}
 		}

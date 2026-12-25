@@ -5,6 +5,7 @@ package planner
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -13,9 +14,24 @@ import (
 	"github.com/Orisema/Orisema-Infrastructure/internal/secrets"
 )
 
+// RotationEvidence carries allowlisted metadata between inspection and the
+// journal. It is excluded from serialized plan output.
+type RotationEvidence struct {
+	Name          string `json:"name"`
+	Target        string `json:"target"`
+	PreviousID    string `json:"previousId"`
+	DesiredID     string `json:"desiredId"`
+	ServiceDigest string `json:"serviceDigest"`
+}
+
+func (r RotationEvidence) Difference(app, service, id string) Difference {
+	digest := sha256.Sum256([]byte(strings.Join([]string{"rotation-v1", app, service, id, "managed=true", r.Name, r.Target, "podman", r.PreviousID, r.DesiredID}, "\x00")))
+	return Difference{Kind: DifferenceRotation, Detail: fmt.Sprintf("%x", digest)}
+}
+
 // Called only after ownership and every other managed field matched.
 // Keep the underlying action DRIFT so all mutating callers still reject it.
-func rotationDifference(app string, svc manifest.Service, item runtime.Inspection, mounts []secrets.ResolvedMount, existing []runtime.Container) (Difference, string, bool) {
+func rotationDifference(app string, svc manifest.Service, item runtime.Inspection, mounts []secrets.ResolvedMount, existing []runtime.Container) (RotationEvidence, string, bool) {
 	name := "orisema-" + app + "-" + svc.Name
 	matches := 0
 	for _, c := range existing {
@@ -26,7 +42,7 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 		}
 	}
 	if matches != 1 || item.ID == "" || (item.Name != "" && strings.TrimPrefix(item.Name, "/") != name) || len(mounts) != len(svc.Secrets) {
-		return Difference{}, "", false
+		return RotationEvidence{}, "", false
 	}
 	labels := item.Config.Labels
 	count := 0
@@ -36,29 +52,29 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 		}
 	}
 	if count != len(mounts) {
-		return Difference{}, "", false
+		return RotationEvidence{}, "", false
 	}
 	observed := map[string]int{}
 	for _, ref := range item.Config.Secrets {
 		observed[ref.ID]++
 	}
 	if item.Config.Secrets != nil && len(item.Config.Secrets) != len(mounts) {
-		return Difference{}, "", false
+		return RotationEvidence{}, "", false
 	}
-	var diff Difference
+	var diff RotationEvidence
 	var reason string
 	for i, m := range mounts {
 		binding := svc.Secrets[i]
 		if !manifest.ValidSecretBinding(m.Name, m.Target) || m.Provider != secrets.ProviderPodman || m.Name != binding.Name || m.Target != binding.Target || labels[runtime.SecretBindingPrefix+m.Target] != "podman:"+m.Name {
-			return Difference{}, "", false
+			return RotationEvidence{}, "", false
 		}
 		old, ok := strings.CutPrefix(labels["dev.orisema.secret."+m.Target], "podman:")
 		if !ok || !secrets.ValidPodmanIdentity(old) || !secrets.ValidPodmanIdentity(m.Identity) {
-			return Difference{}, "", false
+			return RotationEvidence{}, "", false
 		}
 		if len(observed) > 0 {
 			if observed[old] == 0 {
-				return Difference{}, "", false
+				return RotationEvidence{}, "", false
 			}
 			observed[old]--
 		}
@@ -66,11 +82,15 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 			continue
 		}
 		if reason != "" {
-			return Difference{}, "", false
+			return RotationEvidence{}, "", false
 		}
-		// Bind the diagnostic digest to the observed change without retaining either ID.
-		digest := sha256.Sum256([]byte(strings.Join([]string{"rotation-v1", app, svc.Name, item.ID, "managed=true", m.Name, m.Target, "podman", old, m.Identity}, "\x00")))
-		diff = Difference{Kind: DifferenceRotation, Detail: fmt.Sprintf("%x", digest)}
+		// Service references contain logical names only. Provider declarations
+		// (including locators) live outside the service and are never serialized.
+		data, err := json.Marshal(svc)
+		if err != nil {
+			return RotationEvidence{}, "", false
+		}
+		diff = RotationEvidence{Name: m.Name, Target: m.Target, PreviousID: old, DesiredID: m.Identity, ServiceDigest: fmt.Sprintf("%x", sha256.Sum256(data))}
 		reason = fmt.Sprintf("name=%s target=%s provider=podman (read-only, execution blocked)", m.Name, m.Target)
 	}
 	return diff, reason, reason != ""

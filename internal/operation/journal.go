@@ -377,6 +377,9 @@ func (s *Store) Transition(id string, to State, step, detail string, at time.Tim
 		if err != nil {
 			return err
 		}
+		if op.SecretRotationIntent() {
+			return errors.New("rotation review requires an explicit authorization or closure")
+		}
 		if err := ValidateTransition(op.State, to); err != nil {
 			return err
 		}
@@ -512,6 +515,9 @@ func validate(op Operation) error {
 	}
 	if !safeID.MatchString(op.ID) || op.Application == "" || op.Type == "" || len(op.Services) == 0 {
 		return errors.New("operation ID, application, type and services are required")
+	}
+	if op.State == ReviewClosed && !op.SecretRotationIntent() {
+		return errors.New("only a rotation review may be closed")
 	}
 	if !ValidState(op.State) || op.CreatedAt.IsZero() || op.UpdatedAt.IsZero() || op.UpdatedAt.Before(op.CreatedAt) {
 		return errors.New("operation state or timestamps are invalid")

@@ -173,7 +173,7 @@ intent without confirmation or Podman mutation. Beta 1 additionally permits a
 review-only intent for exclusive `PUBLIC_CONFIG` drift on an otherwise
 unconfigured service; it stores names and fingerprints without values.
 Append `--secret-rotation` after the directory to prepare only an eligible
-Podman rotation. The v4 review reserves the application until closed.
+Podman rotation. The v4 intent reserves the application. Only unexecuted reviews can be closed.
 
 <!-- command: update authorize -->
 ### `orisema update authorize`
@@ -186,7 +186,7 @@ the confirmation and may advance only to non-executable `PREPARING` after fresh
 evidence matches.
 
 For v4 use `AUTHORIZE SECRET ROTATION application/service operation-id`.
-Execution remains blocked even after authorization.
+Authorization has no runtime effect. A separate apply confirmation is required.
 
 <!-- command: update close-rotation -->
 ### `orisema update close-rotation`
@@ -203,6 +203,14 @@ Syntax: `orisema update apply <manifest.yaml> <service> --journal <directory>
 --operation <id>`. Journaled runtime mutation after exact confirmation. It
 preserves the previous container and creates an unverified candidate. Failures
 receive no automatic cleanup, retry or rollback.
+
+For Beta 2.4 v4 rotation, type `APPLY SECRET ROTATION application/service operation-id`.
+Apply revalidates the full plan and Podman IDs, stops and renames the previous
+container by ID and starts a candidate with the authorized image ID and resolved secret IDs. It leaves
+the application reserved in `APPLYING`. Verify, rollback, rollback-verify,
+replay and closing an admitted rotation are unavailable in this increment.
+Use only in a disposable laboratory. See [the procedure](CLI.md#podman-rotation-apply).
+
 For a Beta 1 public-configuration intent, exact confirmation includes the
 operation ID and the command may only preserve the previous unit and create the
 candidate. It remains `APPLYING` until explicit verify; cleanup is blocked.

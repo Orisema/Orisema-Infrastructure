@@ -323,6 +323,9 @@ func (s *Store) authorizeUpdateIntent(id, planFingerprint string, observedResour
 			return errors.New("update intent is not pending authorization")
 		}
 		publicConfiguration := contract == updateIntentV3PublicConfig
+		if op.SecretRotationIntent() && op.Intent.Rotation.ImageID == "" {
+			return errors.New("close legacy rotation review and prepare with an image ID")
+		}
 		if (contract == rotationContract) != op.SecretRotationIntent() {
 			return errors.New("secret rotation requires its own authorization")
 		}
@@ -357,7 +360,7 @@ func (s *Store) authorizeUpdateIntent(id, planFingerprint string, observedResour
 		op.Authorization = &UpdateAuthorization{At: at, PlanFingerprint: planFingerprint, ObservedResources: observed, ResourceEvidence: evidence}
 		detail := "plan and resource evidence revalidated"
 		if op.SecretRotationIntent() {
-			detail = "secret rotation evidence revalidated; execution blocked"
+			detail = "secret rotation evidence revalidated; separate apply confirmation required"
 		}
 		if publicConfiguration {
 			detail = "public configuration plan and resource evidence revalidated; runtime execution remains blocked"

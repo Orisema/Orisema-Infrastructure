@@ -1196,6 +1196,13 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			fmt.Fprintf(stderr, "update continuation blocked before confirmation: %v\n", err)
 			return 1
 		}
+		if verify || rollback || rollbackVerify {
+			op, err := store.Load(args[7])
+			if err != nil || op.SecretRotationIntent() {
+				fmt.Fprintln(stderr, "verification and rollback require a supported non-rotation intent")
+				return 1
+			}
+		}
 	}
 	configured := !planOnly && manifestServiceHasBindings(m, args[3])
 	rotationAuthorization := false
@@ -1254,8 +1261,7 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 			return 1
 		}
 		if op.SecretRotationIntent() {
-			fmt.Fprintln(stderr, "secret rotation execution is unavailable; no changes made")
-			return 1
+			return applyRotation(args[2], m, journal, op, stdin, stdout, stderr)
 		}
 		publicConfigurationExecution = op.PublicConfigurationIntent()
 		confirmation := "APPLY UPDATE " + m.Name + "/" + service
@@ -1287,6 +1293,14 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 	}
 	evidence := planner.BuildInspectedResolvedRuntime(context.Background(), m, containers, client, resolvedSecrets, resolvedNetworks)
 	steps := updateplan.Build(m, evidence)
+	if rotationPrepare || rotationAuthorization {
+		for _, step := range steps {
+			if step.Action == updateplan.SecretRotationPlan && (step.Rotation == nil || !client.MatchesLocalImage(context.Background(), step.CurrentImage, step.Rotation.ImageID)) {
+				fmt.Fprintln(stderr, "rotation blocked: local image identity missing or changed")
+				return 1
+			}
+		}
+	}
 	if apply {
 		service, journal, id := args[3], args[5], args[7]
 		var candidate *updateplan.Step
@@ -1553,7 +1567,7 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		fmt.Fprintf(stdout, "Update intent persisted: %s\n", op.ID)
 		fmt.Fprintf(stdout, "Plan fingerprint: %s\n", op.Intent.PlanFingerprint)
 		if rotationPrepare {
-			fmt.Fprintln(stdout, "Secret rotation review only. Execution is blocked. Use update close-rotation to release the application.")
+			fmt.Fprintln(stdout, "Secret rotation pending. Authorize before apply, or use update close-rotation to release the application.")
 		} else if candidate.Action == updateplan.PublicConfigPrepare {
 			fmt.Fprintln(stdout, "Review-only public configuration intent persisted. Authorization and runtime mutation remain blocked.")
 		} else {

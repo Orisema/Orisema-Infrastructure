@@ -13,10 +13,15 @@ import (
 
 func rotationFixture(t *testing.T) (*Store, Operation) {
 	t.Helper()
+	return rotationFixtureAt(t, time.Now().UTC().Add(-time.Minute))
+}
+func rotationFixtureAt(t *testing.T, at time.Time) (*Store, Operation) {
+	t.Helper()
 	store, _, _ := fixture(t)
-	req := intentRequest("rotation-1", time.Now().UTC().Add(-time.Minute))
+	req := intentRequest("rotation-1", at)
 	req.TargetImage = req.CurrentImage
-	r := &planner.RotationEvidence{Name: "token", Target: "key", PreviousID: strings.Repeat("a", 25), DesiredID: strings.Repeat("b", 25), ServiceDigest: strings.Repeat("c", 64)}
+	req.ResourceID = strings.Repeat("1", 64)
+	r := &planner.RotationEvidence{ImageID: strings.Repeat("3", 64), Name: "token", Target: "key", PreviousID: strings.Repeat("a", 25), DesiredID: strings.Repeat("b", 25), ServiceDigest: strings.Repeat("c", 64)}
 	req.Bindings = &UpdateBindingEvidence{Secrets: []UpdateSecretEvidence{{Name: r.Name, Target: r.Target, Provider: "podman", Identity: r.DesiredID}}}
 	op, err := store.CreateRotationIntent(req, r)
 	if err != nil {
@@ -28,6 +33,7 @@ func rotationFixture(t *testing.T) (*Store, Operation) {
 func TestRotationJournalRejectsInconsistentEvidence(t *testing.T) {
 	store, op := rotationFixture(t)
 	for name, change := range map[string]func(*Operation){
+		"image":     func(o *Operation) { o.Intent.Rotation.ImageID = strings.Repeat("4", 64) },
 		"previous":  func(o *Operation) { o.Intent.Rotation.PreviousID = strings.Repeat("d", 25) },
 		"desired":   func(o *Operation) { o.Intent.Rotation.DesiredID = strings.Repeat("d", 25) },
 		"provider":  func(o *Operation) { o.Intent.Bindings.Secrets[0].Provider = "file" },
@@ -92,5 +98,118 @@ func TestRotationConcurrentAuthorizationAndExecutionGate(t *testing.T) {
 	current, err := store.Load(op.ID)
 	if err != nil || current.State != Preparing || current.Execution != nil {
 		t.Fatal("unexpected execution evidence")
+	}
+}
+
+func TestRotationApplySingleAdmissionAndHistory(t *testing.T) {
+	store, op := rotationFixture(t)
+	fp := op.Intent.PlanFingerprint
+	if _, err := store.AuthorizeRotationIntent(op.ID, fp, op.Resources, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	inspect := func(Operation) (string, []Resource, error) { return fp, op.Resources, nil }
+	if _, err := store.BeginRotationExecution(op.ID, func(Operation) (string, []Resource, error) { return fp, nil, nil }); err == nil {
+		t.Fatal("missing observation admitted")
+	}
+	results := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		go func() { _, err := store.BeginRotationExecution(op.ID, inspect); results <- err }()
+	}
+	if (<-results == nil) == (<-results == nil) {
+		t.Fatal("expected one apply winner")
+	}
+	if err := store.CloseRotationReview(op.ID, op.Application, "web"); err == nil {
+		t.Fatal("closed an executing rotation")
+	}
+	check := func(pending string) Operation {
+		t.Helper()
+		reopened, err := OpenExistingStore(store.root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		current, err := reopened.Load(op.ID)
+		if err != nil || current.State != Applying || current.Execution == nil || current.Execution.PendingStep != pending {
+			t.Fatalf("expected pending %q: %v", pending, err)
+		}
+		if _, err := store.BeginRotationExecution(op.ID, inspect); err == nil {
+			t.Fatal("apply replay accepted")
+		}
+		return current
+	}
+	current := check("stop-previous")
+	current.Execution.PreviousID = strings.Repeat("9", 64)
+	if ValidateSnapshot(current) == nil {
+		t.Fatal("changed previous ID accepted")
+	}
+	if _, err := store.RecordUpdateExecutionStep(op.ID, "previous-stopped", "", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	if _, err := store.PrepareUpdateExecutionStep(op.ID, "rename-previous", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	check("rename-previous")
+	if _, err := store.RecordUpdateExecutionStep(op.ID, "previous-renamed", "", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	check("")
+	if _, err := store.PrepareUpdateExecutionStep(op.ID, "create-candidate", time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	check("create-candidate")
+	for _, bad := range []string{"bad-id", op.Resources[0].ID} {
+		if _, err := store.RecordUpdateExecutionStep(op.ID, "candidate-created", bad, time.Time{}); err == nil {
+			t.Fatal("invalid candidate admitted")
+		}
+	}
+	if _, err := store.RecordUpdateExecutionStep(op.ID, "candidate-created", strings.Repeat("2", 64), time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	current = check("")
+	current.Events[3].Step = "candidate-created"
+	if ValidateSnapshot(current) == nil {
+		t.Fatal("out of order event accepted")
+	}
+}
+
+func TestRotationApplyExpiration(t *testing.T) {
+	at := time.Now().UTC().Add(-2 * UpdateAuthorizationTTL)
+	store, op := rotationFixtureAt(t, at)
+	if _, err := store.AuthorizeRotationIntent(op.ID, op.Intent.PlanFingerprint, op.Resources, at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.BeginRotationExecution(op.ID, func(Operation) (string, []Resource, error) {
+		return op.Intent.PlanFingerprint, op.Resources, nil
+	}); err == nil {
+		t.Fatal("stale authorization admitted")
+	}
+	current, err := store.Load(op.ID)
+	if err != nil || current.State != Preparing || current.Execution != nil {
+		t.Fatal("expiration consumed review")
+	}
+}
+
+func TestLegacyRotationWithoutImageCanOnlyClose(t *testing.T) {
+	_, old := rotationFixture(t)
+	store, _, _ := fixture(t)
+	i := old.Intent
+	req := UpdateIntentRequest{Application: old.Application, Service: i.Service, ResourceName: old.Resources[0].Name, ResourceID: old.Resources[0].ID, CurrentImage: i.CurrentImage, TargetImage: i.TargetImage, Bindings: i.Bindings, At: old.CreatedAt}
+	i.Rotation.ImageID = ""
+	if _, err := RotationIntent(req, i.Rotation); err == nil {
+		t.Fatal("created a new unbound intent")
+	}
+	legacy, err := rotationEvidenceIntent(req, i.Rotation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Intent = legacy
+	if err = store.Create(old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = store.AuthorizeRotationIntent(old.ID, legacy.PlanFingerprint, old.Resources, time.Time{}); err == nil {
+		t.Fatal("authorized legacy intent")
+	}
+	if err = store.CloseRotationReview(old.ID, old.Application, i.Service); err != nil {
+		t.Fatal(err)
 	}
 }

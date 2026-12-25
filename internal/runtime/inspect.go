@@ -21,9 +21,10 @@ type SecretReference struct {
 	ID   string `json:"ID"`
 }
 type Inspection struct {
-	ID    string `json:"Id"`
-	Name  string `json:"Name"`
-	State struct {
+	ImageID string `json:"Image"`
+	ID      string `json:"Id"`
+	Name    string `json:"Name"`
+	State   struct {
 		Status      string `json:"Status"`
 		Running     bool   `json:"Running"`
 		ExitCode    int    `json:"ExitCode"`

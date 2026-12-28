@@ -31,7 +31,9 @@ work=$(mktemp -d /tmp/orisema-beta2-gate.XXXXXXXX)
 # Keep Git metadata for the same Go VCS stamp as the release checkout.
 git clone -q --no-local --no-tags --depth=1 --no-checkout "$root" "$work/src"
 git -C "$work/src" checkout -q --detach "$commit"
-export VERSION="$version" COMMIT="$commit" GOWORK=off
+export VERSION="$version" COMMIT="$commit"
+# Ignore both process flags and defaults persisted by go env -w.
+export GOENV=off GOFLAGS='' GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=1
 SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$commit")
 export SOURCE_DATE_EPOCH
 {
@@ -54,8 +56,21 @@ run_check() {
 }
 run_check dependencies go mod verify
 run_check vet go vet ./...
-run_check tests go test -count=1 ./...
-run_check race go test -count=1 -race -ldflags=-linkmode=external ./...
+go list ./... >"$work/packages.txt"
+go build -o "$work/gatecheck" ./scripts/gatecheck
+run_tests() {
+ local name=$1
+ shift
+ echo "Checking $name"
+ if ! go test -json -count=1 "$@" ./... >"$work/$name.json" 2>"$work/$name.err"; then
+  fail "$name failed. Inspect private logs in $work"
+ fi
+ "$work/gatecheck" "$work/packages.txt" <"$work/$name.json" >"$evidence/$name.txt" ||
+  fail "$name execution evidence incomplete. Inspect private logs in $work"
+ printf '%s=passed\n' "$name" >>"$evidence/checks.txt"
+}
+run_tests tests
+run_tests race -race -ldflags=-linkmode=external
 for mode in healthy rollback race interrupt replace; do
  run_check "podman-$mode" bash scripts/beta2-rotation-apply-lab.sh "$mode"
 done

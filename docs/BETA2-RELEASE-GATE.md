@@ -38,8 +38,17 @@ modes. It builds Linux AMD64 and ARM64 archives twice, compares checksums,
 checks archive layout and embedded metadata, runs the AMD64 version command
 and exercises the user installer fixture. ARM64 is cross-built only.
 
+The gate sets GOENV=off, clears GOFLAGS and disables workspace overrides
+before invoking Go. It enumerates packages with `go list ./...` and runs
+each uncached suite with JSON events. Every listed package must finish
+successfully and report at least one top-level test that ran and passed.
+Empty, missing, skipped-only or incomplete package results block the gate.
+A new package without tests therefore needs coverage before release.
+Only aggregate counts are retained in tests.txt and race.txt. Keep raw
+JSON and stderr private.
+
 - [ ] Require exit zero, the matching SHA in result.txt, all checks in
-  checks.txt, environment.txt and checksums.txt. A partial directory or a
+  checks.txt, counts in tests.txt and race.txt, environment.txt and checksums.txt. A partial directory or a
   different commit requires a fresh run. Keep temporary logs, manifests,
   storage and labs private. Dispose of the isolated host after investigation.
 - [ ] Confirm remote CI on that SHA, including quickstarts, installer and

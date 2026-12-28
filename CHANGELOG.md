@@ -17,6 +17,13 @@ versionamento usa SemVer com identificadores de pré-lançamento.
   [Compatibilidade e downgrade](docs/COMPATIBILITY.md#beta-2-store-compatibility)
   exigem cuidado com journals v4 ao voltar para um binário anterior.
 
+### Corrigido
+
+- Beta 2.8 bloqueia novas rotações em serviços com mais de um vínculo de
+  secret, mesmo que apenas uma identidade mude. Revisões antigas podem ser
+  encerradas e candidatos já registrados mantêm a verificação e o rollback
+  manual com revalidação integral.
+
 ## [0.1.0-alpha.10] - 2026-11-06
 
 ### Adicionado

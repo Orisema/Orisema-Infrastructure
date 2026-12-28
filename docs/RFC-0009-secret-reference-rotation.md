@@ -2,7 +2,7 @@
 
 Status de implementação atualizado após a [decisão humana na #183](https://github.com/Orisema/Orisema-Infrastructure/issues/183#issuecomment-6855320248).
 O subconjunto Podman foi aprovado para implementação incremental. Consulte
-a [auditoria](BETA2-AUDIT.md) para a divergência sobre vínculos inalterados.
+a [auditoria](BETA2-AUDIT.md) para a restrição da Beta 2.8 a um único vínculo no total.
 A aprovação de release continua pendente.
 
 Issues: [#183](https://github.com/Orisema/Orisema-Infrastructure/issues/183),
@@ -51,13 +51,13 @@ transitório por descritor com riscos de TOCTOU e cleanup próprios.
 O primeiro incremento deve aceitar exatamente uma diferença em exatamente um
 serviço:
 
-- um binding já existente mantém nome lógico e `target`;
+- o serviço tem exatamente um vínculo de secret no total. Esse vínculo já existe e mantém nome lógico e `target`;
 - o provider antigo e o novo são `podman`;
 - a referência declarada pode mudar e deve resolver para uma nova identidade
   Podman não vazia;
 - o secret desejado já existe e foi criado fora desta operação;
 - imagem, configuração pública, redes, portas, healthcheck, restart policy e
-  todos os demais bindings permanecem idênticos;
+  os demais campos gerenciados permanecem idênticos;
 - o serviço possui healthcheck declarado e container gerenciado inequívoco.
 
 Isso cobre a rotação prática: criar previamente um novo secret Podman e mudar a
@@ -74,7 +74,7 @@ anterior ainda o consome.
 | Inclusão ou remoção de binding | bloqueada | amplia o conjunto de mounts |
 | Provider `file` | bloqueado | exige contrato separado de staging, locator e cleanup |
 | Troca `file` ↔ `podman` | bloqueada | muda fronteira de confiança e entrega |
-| Mais de um secret | bloqueada | reduz ambiguidade e superfície do primeiro gate |
+| Mais de um vínculo de secret no serviço | bloqueada | inclui vínculos adicionais inalterados |
 | Secret combinado com outro drift | bloqueado | nenhuma composição implícita de autorizações |
 | Valor inline ou secret em ambiente | inelegível | schema e política não transportam valores |
 | Mais de um serviço | inelegível | não há transação multi-serviço |

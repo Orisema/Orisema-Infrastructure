@@ -192,6 +192,9 @@ func openStoreDirectory(root string, writable bool) (*Store, error) {
 }
 
 func (s *Store) Create(op Operation) error {
+	if op.SecretRotationIntent() && !singleRotationBinding(op.Intent.Bindings) {
+		return invalidRotation
+	}
 	if op.Version == 0 {
 		op.Version = Version
 	}

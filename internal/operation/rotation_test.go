@@ -346,3 +346,93 @@ func raceRotationTransition(t *testing.T, store *Store, id string, transition fu
 	}
 	return after
 }
+
+// Simulate a valid record from the earlier v4 writer, without going through
+// the current admission checks. The additional binding never changed.
+func TestRotationLegacyAdditionalBinding(t *testing.T) {
+	for _, state := range []State{Pending, Preparing, Applying} {
+		t.Run(string(state), func(t *testing.T) {
+			var s *Store
+			var op Operation
+			var err error
+			if state == Applying {
+				s, op = appliedRotation(t)
+			} else {
+				s, op = rotationFixture(t)
+				if state == Preparing {
+					op, err = s.AuthorizeRotationIntent(op.ID, op.Intent.PlanFingerprint, op.Resources, time.Time{})
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			i := op.Intent
+			bindings := *i.Bindings
+			bindings.Secrets = append(bindings.Secrets, UpdateSecretEvidence{Name: "other", Target: "other", Provider: "podman", Identity: strings.Repeat("e", 25)})
+			req := UpdateIntentRequest{ID: op.ID, Application: op.Application, Service: i.Service, ResourceName: op.Resources[0].Name, ResourceID: op.Resources[0].ID, CurrentImage: i.CurrentImage, TargetImage: i.TargetImage, Bindings: &bindings, At: op.CreatedAt}
+			legacy, err := rotationEvidenceIntent(req, i.Rotation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			op.Intent = legacy
+			if op.Authorization != nil {
+				op.Authorization.PlanFingerprint = legacy.PlanFingerprint
+			}
+			if state == Pending {
+				fresh, _, _ := fixture(t)
+				if _, err = fresh.CreateRotationIntent(req, i.Rotation); err == nil {
+					t.Fatal("created multi-binding rotation")
+				}
+				if err = fresh.Create(op); err == nil {
+					t.Fatal("generic create admitted multi-binding rotation")
+				}
+			}
+			path, err := s.path(op.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = s.atomicWrite(path, op); err != nil {
+				t.Fatal(err)
+			}
+			op, err = s.Load(op.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if state == Applying {
+				if !op.MatchesRotationPlan(req) {
+					t.Fatal("legacy candidate cannot be verified")
+				}
+				bindings.Secrets[1].Identity = strings.Repeat("f", 25)
+				if op.MatchesRotationPlan(req) {
+					t.Fatal("changed sibling accepted during recovery")
+				}
+				return
+			}
+			if op.MatchesRotationPlan(req) {
+				t.Fatal("unexecuted legacy review matched")
+			}
+			if state == Pending {
+				if _, err = s.AuthorizeRotationIntent(op.ID, legacy.PlanFingerprint, op.Resources, time.Time{}); err == nil {
+					t.Fatal("authorized multi-binding rotation")
+				}
+			} else {
+				if _, err = s.BeginRotationExecution(op.ID, func(Operation) (string, []Resource, error) {
+					t.Fatal("legacy review reached runtime inspection")
+					return "", nil, nil
+				}); err == nil {
+					t.Fatal("admitted multi-binding rotation")
+				}
+			}
+			current, err := s.Load(op.ID)
+			if err != nil || current.State != state || len(current.Events) != len(op.Events) {
+				t.Fatal("blocked operation changed")
+			}
+			if err = s.CloseRotationReview(op.ID, op.Application, i.Service); err != nil {
+				t.Fatal(err)
+			}
+			if closed, err := s.Load(op.ID); err != nil || closed.State != ReviewClosed {
+				t.Fatal("legacy history unreadable")
+			}
+		})
+	}
+}

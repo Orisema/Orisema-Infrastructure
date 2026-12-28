@@ -175,7 +175,8 @@ intent without confirmation or Podman mutation. Beta 1 additionally permits a
 pending intent for exclusive `PUBLIC_CONFIG` drift on an otherwise
 unconfigured service; it stores names and fingerprints without values.
 Append `--secret-rotation` after the directory to prepare only an eligible
-Podman rotation. Plain prepare rejects this drift. The v4 intent reserves
+Podman rotation. Exactly one secret binding is allowed on the service.
+An unchanged second binding blocks rotation. Plain prepare rejects this drift. The v4 intent reserves
 the application in `PENDING`. Only unexecuted reviews can be closed.
 
 <!-- command: update authorize -->

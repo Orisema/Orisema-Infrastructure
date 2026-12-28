@@ -96,3 +96,21 @@ func TestBuildNoopAndMissingEvidence(t *testing.T) {
 		t.Fatalf("plan=%#v", got)
 	}
 }
+
+func TestRotationRequiresExactlyOneDeclaredMount(t *testing.T) {
+	m := updateManifest()
+	svc := &m.Services[0]
+	evidence := []planner.Step{{Name: "orisema-demo-web", CurrentImage: svc.Image, CurrentID: "current", Action: planner.Drift, TypedDifferences: []planner.Difference{{Kind: planner.DifferenceRotation}}, Rotation: &planner.RotationEvidence{Name: "token", Target: "key"}}}
+	mounts := []manifest.SecretBinding{{Name: "token", Target: "key"}, {Name: "other", Target: "other"}}
+	for count := 0; count <= len(mounts); count++ {
+		svc.Secrets = mounts[:count]
+		step := Build(m, evidence)[0]
+		if count == 1 {
+			if step.Action != SecretRotationPlan {
+				t.Fatal("eligible rotation blocked")
+			}
+		} else if step.Action != Blocked || step.Rotation != nil {
+			t.Fatalf("accepted rotation evidence with %d mounts", count)
+		}
+	}
+}

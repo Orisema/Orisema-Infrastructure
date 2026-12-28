@@ -6,7 +6,7 @@ Proposed experimental target `v0.1.0-beta.2` for
 
 ## Before selecting a candidate
 
-- [ ] Resolve the [binding count decision](BETA2-AUDIT.md#scope-decision-required) and align RFC, implementation, inventory and tests.
+- [ ] Verify the [single binding scope](BETA2-AUDIT.md#single-binding-scope) on the candidate. Require the race lab to reject an unchanged second binding without an intent or runtime mutation.
 - [ ] Review the [store downgrade constraints](COMPATIBILITY.md#beta-2-store-compatibility). Keep a compatible CLI for every v4 store.
 - [ ] Review distribution automation before pushing any tag. The current
   [release workflow](../.github/workflows/release.yml) accepts version tags,

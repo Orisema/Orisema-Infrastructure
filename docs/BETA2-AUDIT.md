@@ -1,26 +1,29 @@
 # Beta 2 source audit
 
 Scope: [#183](https://github.com/Orisema/Orisema-Infrastructure/issues/183)
-through [#195](https://github.com/Orisema/Orisema-Infrastructure/pull/195)
+originally through [#195](https://github.com/Orisema/Orisema-Infrastructure/pull/195)
 at [2d1abaf](https://github.com/Orisema/Orisema-Infrastructure/commit/2d1abaf76a8e1d3be8895071ed58b8e58c525ade).
-This audit describes source behavior. **Release authorization is pending.**
+Updated for the Beta 2.8 single-binding restriction. **Release authorization is pending.**
 
-## Scope decision required
+## Single binding scope
 
 The [maintainer decision](https://github.com/Orisema/Orisema-Infrastructure/issues/183#issuecomment-6855320248)
-limits rotation to one existing Podman reference and excludes multiple
-secrets. [RFC-0009](RFC-0009-secret-reference-rotation.md) also says other
-bindings stay equivalent. In [rotationDifference](../internal/planner/rotation.go)
-the planner accepts a second unchanged Podman binding. The
-[eligibility test](../internal/planner/rotation_test.go) explicitly covers
-this case and rejects two changed identities. The [v4 intent](../internal/operation/rotation.go)
-validates a list of bindings.
+and [RFC-0009](RFC-0009-secret-reference-rotation.md) exclude multiple
+secrets. The earlier planner accepted an unchanged second binding. Beta 2.8
+counts every secret binding on the service. Exactly one existing Podman
+binding may be present, and only its external identity may change. Unused
+provider declarations do not count as mounts.
 
-Until the maintainer resolves the wording, keep laboratory manifests to
-one service and one binding. Before release, either enforce one total
-binding with regression tests, or explicitly approve unchanged siblings,
-align the RFC and exercise that case through apply and rollback. Repeat
-the gate on the resulting commit.
+The [planner](../internal/planner/rotation.go) keeps multi-binding changes
+as ordinary drift. The [update plan](../internal/updateplan/plan.go) blocks
+even stale rotation evidence from an earlier planner. The [journal](../internal/operation/rotation.go)
+rejects new multi-binding intents, authorization and apply. Existing v4
+history remains readable. See [legacy reviews and candidates](COMPATIBILITY.md#beta-28-single-binding-rotation).
+
+Regression evidence includes the [eligibility matrix](../internal/planner/rotation_test.go),
+[legacy journal cases](../internal/operation/rotation_test.go) and the
+two-mount negative case in the [race laboratory](BETA2-ROTATION-LAB.md).
+Recheck the matrix on the release candidate.
 
 ## Operator contract
 
@@ -50,7 +53,7 @@ replaying the mutation. There is no automatic cleanup or data recovery.
 
 | Criterion | Evidence and limit |
 | --- | --- |
-| Prior human scope review | Decision linked above. Resolve the binding count before distribution. |
+| Prior human scope review | One binding in total. Check the unchanged second binding regression on the candidate. |
 | Value and locator exclusion | The [laboratory](BETA2-ROTATION-LAB.md) checks literal markers in CLI streams, journal, snapshots and labels. Keep raw laboratory files private. |
 | Identity, provider, target, permissions and timing | Negative cases include an image tag change, probe substitution, rejected file permissions and replacement under the same secret name after rename. File rotation remains unsupported. |
 | Previous unit recoverable | Lost acknowledgement and replacement preserve the stopped ID. Manual rollback restores the same ID. Neither a host crash nor data restoration is covered. |

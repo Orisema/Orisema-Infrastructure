@@ -216,7 +216,7 @@ Consulte a [auditoria da Beta 1](docs/BETA1-AUDIT.md).
 - [x] Aplicação confirmada e preservação do container anterior (#190).
 - [x] Verificação de saúde, decisão persistente e rollback manual (#192).
 - [x] [Laboratórios](docs/BETA2-ROTATION-LAB.md) de concorrência, interrupção, troca de identidade e proteção de evidências (#194).
-- [ ] Concluir a [auditoria](docs/BETA2-AUDIT.md) com decisão sobre vínculos adicionais inalterados.
+- [x] Alinhar o planejador e a intenção v4 ao [escopo aprovado](docs/BETA2-AUDIT.md#single-binding-scope) de um único vínculo de secret no serviço.
 - [ ] Validar o commit candidato e obter autorização humana conforme os [critérios de liberação](docs/BETA2-RELEASE-GATE.md) da #183.
 
 **Adiado:** provider `file`, inclusão/remoção de mounts, mudança de target,

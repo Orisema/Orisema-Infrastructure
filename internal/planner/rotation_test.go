@@ -112,7 +112,12 @@ func TestRotationEligibility(t *testing.T) {
 					t.Fatalf("expected combined network and secret drift, got %+v", step)
 				}
 			}
-			want := tc == "single" || tc == "unchanged sibling" || tc == "matching network ID"
+			if tc == "unchanged sibling" || tc == "multiple" {
+				if step.Action != Drift || step.Rotation != nil || len(step.TypedDifferences) != 1 || step.TypedDifferences[0].Kind != DifferenceSecretBinding {
+					t.Fatal("multiple bindings must remain ordinary secret drift")
+				}
+			}
+			want := tc == "single" || tc == "matching network ID"
 			rotation := len(step.TypedDifferences) == 1 && step.TypedDifferences[0].Kind == DifferenceRotation
 			if rotation != want || (want && step.Action != Drift) || (tc == "same identity" && step.Action != Noop) {
 				t.Fatalf("unexpected classification: %+v", step)

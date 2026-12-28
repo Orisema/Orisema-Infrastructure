@@ -128,8 +128,11 @@ mutation. See [public configuration apply](#applying-an-image-or-public-configur
 
 ### Secret rotation review
 
-For the [audited laboratory scope](BETA2-AUDIT.md), use one service and
-one existing Podman binding. Keep the logical name and target unchanged.
+The [rotation scope](BETA2-AUDIT.md#single-binding-scope) requires one
+service with exactly one existing Podman secret binding in total. Keep the
+logical name and target unchanged. A second binding blocks rotation even
+when its identity stays the same. Keep all existing mounts intact. Removing
+one is itself an ineligible change. See [older v4 operations](COMPATIBILITY.md#beta-28-single-binding-rotation).
 Both `plan` and `update plan` can report `SECRET_ROTATION_PLAN`. Plain
 `update prepare` rejects rotation. Inspect the read-only plan first.
 The opt-in preparation command reserves the application in its normal

@@ -217,6 +217,7 @@ Consulte a [auditoria da Beta 1](docs/BETA1-AUDIT.md).
 - [x] Verificação de saúde, decisão persistente e rollback manual (#192).
 - [x] [Laboratórios](docs/BETA2-ROTATION-LAB.md) de concorrência, interrupção, troca de identidade e proteção de evidências (#194).
 - [x] Alinhar o planejador e a intenção v4 ao [escopo aprovado](docs/BETA2-AUDIT.md#single-binding-scope) de um único vínculo de secret no serviço.
+- [x] Exigir o gate da Beta 2 no fluxo de publicação e testar a atualização desde a Beta 1.
 - [ ] Validar o commit candidato e obter autorização humana conforme os [critérios de liberação](docs/BETA2-RELEASE-GATE.md) da #183.
 
 **Adiado:** provider `file`, inclusão/remoção de mounts, mudança de target,

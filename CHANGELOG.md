@@ -8,6 +8,10 @@ versionamento usa SemVer com identificadores de pré-lançamento.
 
 ### Adicionado
 
+- Beta 2.9 exige o gate da Beta 2 antes da publicação manual, compara os
+  hashes dos arquivos e valida atualização, downgrade e reinstalação a
+  partir da Beta 1 em diretório isolado.
+
 - Beta 2 em validação para laboratório com Podman. O plano distingue
   `SECRET_ROTATION_PLAN`. O preparo explícito com `--secret-rotation` grava
   intenção v4, exige autorização e confirmação de aplicação separadas e

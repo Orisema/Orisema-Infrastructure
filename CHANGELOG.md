@@ -6,6 +6,17 @@ versionamento usa SemVer com identificadores de pré-lançamento.
 
 ## [Unreleased]
 
+### Adicionado
+
+- Beta 2 em validação para laboratório com Podman. O plano distingue
+  `SECRET_ROTATION_PLAN`. O preparo explícito com `--secret-rotation` grava
+  intenção v4, exige autorização e confirmação de aplicação separadas e
+  permite encerrar uma revisão sem execução com `update close-rotation`.
+- Verificação de saúde e rollback manual preservam as identidades anterior
+  e candidata. Há testes de concorrência, interrupção e troca de identidade.
+  [Compatibilidade e downgrade](docs/COMPATIBILITY.md#beta-2-store-compatibility)
+  exigem cuidado com journals v4 ao voltar para um binário anterior.
+
 ## [0.1.0-alpha.10] - 2026-11-06
 
 ### Adicionado

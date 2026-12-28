@@ -3,7 +3,7 @@
 This is the complete public command inventory for the current `main` branch.
 It is an operational index, not a production-readiness claim. The canonical
 command-path list is printed by `orisema help`; a Go test requires every path to
-have exactly one marker in this file.
+have one matching marker and heading, with no extra command entries.
 
 Unless a row says otherwise, exit `0` means the requested read or bounded
 operation completed, exit `1` means validation, safety, runtime, persistence or
@@ -45,7 +45,8 @@ or journal cleanup is needed. Evidence: unit tests and every quickstart.
 ### `orisema plan`
 
 Syntax: `orisema plan <manifest.yaml>`. Runtime read. Reports `CREATE`, `NOOP`,
-`DRIFT` or `REVIEW` for supported declared fields. Resolve ownership or drift
+`DRIFT` or `REVIEW` for supported declared fields. Eligible Podman rotation displays `SECRET_ROTATION_PLAN` while retaining
+underlying drift. Resolve ownership or drift
 manually; the command never reserves ports or authorizes deploy. Evidence:
 Alpha 1/2 negative labs and quickstarts.
 
@@ -158,11 +159,12 @@ before mutation.
 ### `orisema update plan`
 
 Syntax: `orisema update plan <manifest.yaml>`. Runtime read. Reports an
-image-only candidate only when ownership, supported configuration and health
+candidate for image-only changes when ownership, supported configuration and health
 contract are eligible. For observed drift it reports closed, value-free
 difference categories and a deterministic fingerprint. Categories do not
 authorize configuration replacement, and secret values and private locators
-are excluded. It creates no intent.
+are excluded. It creates no intent. A single eligible Podman identity change
+reports `SECRET_ROTATION_PLAN`. Follow the [rotation procedure](CLI.md#secret-rotation-review).
 
 <!-- command: update prepare -->
 ### `orisema update prepare`
@@ -170,10 +172,11 @@ are excluded. It creates no intent.
 Syntax: `orisema update prepare <manifest.yaml> <service> --journal
 <directory>`. Runtime read plus journal write. Persists one plan-bound pending
 intent without confirmation or Podman mutation. Beta 1 additionally permits a
-review-only intent for exclusive `PUBLIC_CONFIG` drift on an otherwise
+pending intent for exclusive `PUBLIC_CONFIG` drift on an otherwise
 unconfigured service; it stores names and fingerprints without values.
 Append `--secret-rotation` after the directory to prepare only an eligible
-Podman rotation. The v4 intent reserves the application. Only unexecuted reviews can be closed.
+Podman rotation. Plain prepare rejects this drift. The v4 intent reserves
+the application in `PENDING`. Only unexecuted reviews can be closed.
 
 <!-- command: update authorize -->
 ### `orisema update authorize`
@@ -182,11 +185,11 @@ Syntax: `orisema update authorize <manifest.yaml> <service> --journal
 <directory> --operation <id>`. Runtime revalidation plus journal write after
 exact authorization confirmation. It still makes no Podman change.
 Public-configuration intents require application, service and operation ID in
-the confirmation and may advance only to non-executable `PREPARING` after fresh
-evidence matches.
+the confirmation. Fresh matching evidence advances the intent to `PREPARING`.
 
 For v4 use `AUTHORIZE SECRET ROTATION application/service operation-id`.
-Authorization has no runtime effect. A separate apply confirmation is required.
+Authorize within five minutes of preparation. Authorization has no runtime
+effect. Apply requires separate confirmation within five minutes of authorization.
 
 <!-- command: update close-rotation -->
 ### `orisema update close-rotation`
@@ -194,7 +197,8 @@ Authorization has no runtime effect. A separate apply confirmation is required.
 Syntax: `orisema update close-rotation <application> <service> --journal
 <directory> --operation <id>`. Journal only. Confirm with
 `CLOSE SECRET ROTATION application/service operation-id` to close a pending
-or authorized v4 review and release the application without runtime effects.
+or authorized v4 review. Expiry alone retains the reservation. `REVIEW_CLOSED`
+releases it without runtime effects. An admitted apply cannot be closed.
 
 <!-- command: update apply -->
 ### `orisema update apply`
@@ -219,9 +223,11 @@ candidate. It remains `APPLYING` until explicit verify; cleanup is blocked.
 ### `orisema update verify`
 
 Syntax: `orisema update verify <manifest.yaml> <service> --journal <directory>
---operation <id>`. Runtime read plus journal write. Records one observation and
+--operation <id>`. Runtime read plus journal write. Records at most one observation and
 decides `COMPLETED`, `RECOVERY_REQUIRED` or `WAIT`; it never polls or cleans up.
-For v4 rotations both container IDs, mounts and desired bindings must match.
+For v4 rotations both container IDs, probes, mounts and desired bindings must
+match. Exit zero can also mean `WAIT` or `RECOVERY_REQUIRED`. Read the state.
+No polling, automatic rollback or cleanup follows.
 The same decisions apply to Beta 1 public-configuration candidates after
 value-free configuration and exact resource evidence are revalidated.
 
@@ -243,7 +249,9 @@ reconstructed from the current manifest.
 
 Syntax: `orisema update rollback-verify <manifest.yaml> <service> --journal
 <directory> --operation <id>`. Runtime read plus journal write. Only healthy
-evidence commits `ROLLED_BACK`; other outcomes remain intervention-required.
+evidence commits `ROLLED_BACK`. For v4 the restored ID must be running with
+the declared probe. A pending health outcome leaves `ROLLING_BACK` with
+`WAIT`, including on exit zero. Preserve the failed candidate.
 
 ## Configuration backup
 
@@ -297,14 +305,15 @@ ownership-validated, 100-line and 1 MiB-bounded tail.
 ## Recovery history and bounded START
 
 The recovery history is separate from the operation store. It is private but
-not tamper-resistant. Only `recover apply` can mutate Podman, and only by START.
+not tamper-resistant. Among history commands only `recover apply` can mutate Podman, and only by START.
 
 <!-- command: recover operation -->
 ### `orisema recover operation`
 
 Syntax: `orisema recover operation <manifest.yaml> --journal <directory>
---operation <id>`. Delegates only an intact `RECOVERY_REQUIRED` update to the
-same explicitly confirmed rollback path. Unsupported states remain unchanged.
+--operation <id>`. Delegates intact `RECOVERY_REQUIRED` image or public
+configuration updates to confirmed rollback. This uses the operation store.
+For v4 rotation use `update rollback` directly. Unsupported states remain unchanged.
 
 <!-- command: recover init -->
 ### `orisema recover init`

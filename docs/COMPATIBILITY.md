@@ -1,4 +1,4 @@
-# Alpha compatibility matrix
+# Compatibility matrix
 
 This document distinguishes an artifact that is produced from an environment
 that is actually exercised. Orisema Infrastructure remains **experimental and
@@ -83,11 +83,12 @@ observed environment rather than a minimum-version guarantee.
 | `operation init` | No | Journal only | Explicitly initializes or validates a private operation store; never repairs unsafe state |
 | `operation diagnose` | No | No | Reads incomplete operation evidence; never authorizes automatic resume |
 | `plan` | Yes | No | Compares only supported declared fields |
-| `update plan` | Yes | No | Image-only or bounded public-configuration candidate guidance; never authorizes execution |
+| `update plan` | Yes | No | Image, public configuration or SECRET_ROTATION_PLAN guidance only |
 | `update prepare` | Yes | Journal only | Persists one plan-bound intent; never changes Podman |
 | `update authorize` | Yes | Journal only | Confirms and revalidates intent; never changes Podman |
+| `update close-rotation` | No | Journal only | Confirm closure of an unexecuted v4 review, including expired reviews |
 | `update apply` | Yes | Yes | Revalidates, preserves the stopped previous container and creates one unverified candidate |
-| `update verify` | Yes | Journal only | Records one observation and durably decides only terminal health evidence |
+| `update verify` | Yes | Journal only | Records at most one observation and durably decides only terminal health evidence |
 | `update rollback`, `rollback-verify` | Yes | Yes / journal only | Explicitly restores the preserved container, then verifies it; no data rollback |
 | `status`, `diagnose` | Yes | No | Present distinct runtime and health observations |
 | `logs` | Yes | No | Returns the last 100 lines; does not follow |
@@ -99,7 +100,7 @@ observed environment rather than a minimum-version guarantee.
 | `recover prepare` | Yes | Journal only | Reserves an eligible START; does not start it |
 | `recover apply` | Yes | Yes | Consumes a prepared token and performs only START |
 | `recover reconcile`, `record` | Some / No | Journal only | Explicit operator-supplied evidence; never infers or performs runtime mutation |
-| `recover operation` | Yes | Yes | Only delegates an intact `RECOVERY_REQUIRED` update to confirmed rollback |
+| `recover operation` | Yes | Yes | Image or public configuration recovery only. For v4 use `update rollback` |
 | `backup create`, `verify` | No | Files only | Private, bounded configuration artifact with SHA-256 integrity |
 | `backup restore` | No | Files only | Exact confirmation; publishes only into an absent destination |
 | `host check` | Remote | No | Fixed SSH `true`; strict keys, host identity and timeouts |
@@ -197,7 +198,7 @@ underlying action remains DRIFT. Plain `update prepare` rejects the rotation.
 
 ## Beta 2.3 — optional review journal
 
-Only `update prepare ... --secret-rotation` writes
+Only `update prepare ... --secret-rotation` creates
 `orisema-update-intent-v4-secret-rotation`. No manifest change or conversion of
 v2/v3 records is required. Older binaries cannot read a store containing v4,
 including closed reviews. Keep a compatible binary for the entire store.
@@ -223,3 +224,22 @@ Use Beta 2.5 or newer for a store once v4 health observations, decisions or
 rollback steps are recorded. Beta 2.4 rejects these records. No conversion
 of an intact applied v4 candidate is required. Partial runtime mutations
 cannot be replayed. See the [lab-only procedure](CLI.md#podman-rotation-verification-and-manual-rollback).
+
+## Beta 2 store compatibility
+
+Use one compatible CLI across the entire journal directory. These are
+source milestones, not separate binary releases.
+
+| Store contents | Reader and operator action |
+| --- | --- |
+| Image v2 or public configuration v3 | Existing contracts remain supported. No automatic conversion to v4. |
+| Any v4 history, including REVIEW_CLOSED | Pre-v4 readers reject the shared store. Keep a v4-capable binary even after closure. |
+| Legacy v4 review without immutable image ID | Inspect and close the review, then prepare again. Authorization and apply are blocked. |
+| Admitted v4 execution | Use the current Beta 2 source. Beta 2.3 rejects execution evidence. A pending mutation requires diagnosis. |
+| Health, decision or rollback evidence | Beta 2.4 rejects these snapshots. Use the current source including probe validation. |
+
+Beta 2.6 and the source audit add no schema. For a binary downgrade,
+retain a compatible recovery binary and preserve the original journal
+directory. Never edit, remove or split records to bypass validation.
+Installer version selection does not migrate journals or restore application
+data. See the [audit](BETA2-AUDIT.md) and [release criteria](BETA2-RELEASE-GATE.md).

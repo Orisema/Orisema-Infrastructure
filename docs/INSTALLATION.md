@@ -3,9 +3,14 @@
 Orisema Infrastructure is **experimental software and is not recommended for
 production environments**.
 
-Release archives let Linux users run Orisema without installing Go. The latest
-experimental release, [`v0.1.0-beta.1`](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.1),
-was published on 2026-11-06 and remains unsuitable for production.
+Release archives let Linux users run Orisema without installing Go. The examples
+below use the [Beta 1 release](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.1).
+See the [Beta 1 audit](BETA1-AUDIT.md) for publication evidence.
+
+Beta 2 secret rotation is under [source review](BETA2-AUDIT.md).
+Beta 1 cannot read a journal containing v4 records, even closed reviews.
+Before downgrading, keep the original store intact and a compatible recovery
+binary available. See [store compatibility](COMPATIBILITY.md#beta-2-store-compatibility).
 
 ## Supported distribution targets
 
@@ -74,7 +79,7 @@ The version report includes the release tag, source commit, reproducible build
 timestamp, Go toolchain and target OS/architecture. An ordinary local build
 reports `Version: development`, `Commit: unknown` and `Built: unknown`.
 
-## Alpha 10 installer
+## Versioned installer
 
 The versioned installer automates the same fail-closed checks. Download it from
 the release tag so the reviewed script and requested binary version remain

@@ -1,4 +1,4 @@
-# CLI prototype (Alpha 10 development)
+# CLI prototype (Beta 2 development)
 
 This is an **experimental laboratory CLI**, not production-ready. `validate` works offline; `plan`, `status` and lifecycle commands query local Podman.
 
@@ -114,10 +114,8 @@ not ask for execution confirmation, pull an image or change Podman.
 For Beta 1, `update prepare` also accepts drift exclusively classified as
 `PUBLIC_CONFIG` when the image is unchanged, a healthcheck is declared and the
 service has no secret or network bindings. It persists names and fingerprints,
-never public values. This intent is review-only: `update authorize` rejects it
-unless the operator supplies the exact confirmation containing application,
-service and operation ID and fresh evidence matches. Successful authorization
-advances only to `PREPARING`; `update apply` rejects it before confirmation.
+never public values. Authorization requires fresh evidence and exact
+confirmation. A separate apply confirmation permits candidate creation.
 Mixed or unknown drift remains blocked.
 
 `update authorize` requires exact textual confirmation and repeats the complete
@@ -126,12 +124,14 @@ atomically advances the journal to `PREPARING`; failure leaves it untouched.
 For a public-configuration intent, the phrase is `AUTHORIZE PUBLIC CONFIG
 application/service operation-id`; image, configuration fingerprint, container
 identity and ownership must still match. The command performs no runtime
-mutation, and the resulting public-configuration intent is not executable in
-this increment.
+mutation. See [public configuration apply](#applying-an-image-or-public-configuration-update).
 
 ### Secret rotation review
 
-For a single eligible Podman binding, inspect the read-only plan first.
+For the [audited laboratory scope](BETA2-AUDIT.md), use one service and
+one existing Podman binding. Keep the logical name and target unchanged.
+Both `plan` and `update plan` can report `SECRET_ROTATION_PLAN`. Plain
+`update prepare` rejects rotation. Inspect the read-only plan first.
 The opt-in preparation command reserves the application in its normal
 journal. Keep the returned operation ID. The journal stores immutable IDs,
 logical names, targets, providers and digests, never secret values or
@@ -147,8 +147,7 @@ For application `demo`, type `AUTHORIZE SECRET ROTATION demo/web <id>`
 using the actual ID. Within five minutes of preparation the CLI repeats
 inspection and resolution, checking the container, both secret identities,
 ownership, all bindings and service configuration. A changed plan requires
-closing the old review and preparing another. Even a reordering of service
-declarations can change the service digest. Authorization records
+closing the old review and preparing another. Even a reordering of bindings within the service can change the service digest. Authorization records
 `PREPARING`. Either close this review or, in a disposable lab only, proceed
 to [rotation apply](#podman-rotation-apply).
 
@@ -541,9 +540,10 @@ atomic per-application exclusion when it creates the intent.
 
 `orisema recover operation <manifest.yaml> --journal <directory> --operation
 <id>` is the Alpha 9 recovery entry point. It fails closed for every unsupported
-state and delegates only an intact `RECOVERY_REQUIRED` update to the same
-revalidated, explicitly confirmed rollback implementation used by `update
-rollback`. It does not infer success, retry a runtime step or delete evidence.
+state. For image and public configuration updates it delegates an intact
+`RECOVERY_REQUIRED` operation to confirmed rollback. For v4 secret rotation
+use [update rollback](#podman-rotation-verification-and-manual-rollback)
+directly. The legacy recovery path cannot validate the v4 fingerprint. It does not infer success, retry a runtime step or delete evidence.
 
 `deploy`, `start` and `stop` require an explicit initialized operation journal
 and are covered by the Alpha 10 mutation guard. Their old syntax is rejected

@@ -262,7 +262,9 @@ func TestRotationVerificationAndRollback(t *testing.T) {
 			if _, err := store.CommitVerificationDecision(id, changed, time.Time{}); err == nil {
 				t.Fatal("accepted changed backup")
 			}
-			op = check(store.CommitVerificationDecision(id, observed, time.Time{}))
+			op = raceRotationTransition(t, store, id, func(s *Store) (Operation, error) {
+				return s.CommitVerificationDecision(id, observed, time.Time{})
+			})
 			if _, err := store.CommitVerificationDecision(id, observed, time.Time{}); err == nil {
 				t.Fatal("duplicate decision")
 			}
@@ -278,7 +280,9 @@ func TestRotationVerificationAndRollback(t *testing.T) {
 			if _, err := store.BeginUpdateRollback(id, "other", observed, time.Time{}); err == nil {
 				t.Fatal("accepted arbitrary slot")
 			}
-			op = check(store.BeginUpdateRollback(id, RotationFailedName(id), observed, time.Time{}))
+			op = raceRotationTransition(t, store, id, func(s *Store) (Operation, error) {
+				return s.BeginUpdateRollback(id, RotationFailedName(id), observed, time.Time{})
+			})
 			if _, err := store.BeginUpdateRollback(id, RotationFailedName(id), observed, time.Time{}); err == nil {
 				t.Fatal("rollback replay")
 			}
@@ -293,7 +297,9 @@ func TestRotationVerificationAndRollback(t *testing.T) {
 			if op.State != RollingBack {
 				t.Fatal("premature rollback completion")
 			}
-			op = check(store.RecordUpdateRollbackHealth(id, restored, "healthy", time.Time{}))
+			op = raceRotationTransition(t, store, id, func(s *Store) (Operation, error) {
+				return s.RecordUpdateRollbackHealth(id, restored, "healthy", time.Time{})
+			})
 			if op.State != RolledBack {
 				t.Fatal("rollback incomplete")
 			}
@@ -303,4 +309,40 @@ func TestRotationVerificationAndRollback(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Independently opened stores must serialize on the journal, even when
+// both operators have already collected the same evidence.
+func raceRotationTransition(t *testing.T, store *Store, id string, transition func(*Store) (Operation, error)) Operation {
+	t.Helper()
+	before, err := store.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := OpenExistingWritableStore(store.root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, s := range []*Store{store, other} {
+		go func(s *Store) {
+			<-start
+			_, err := transition(s)
+			results <- err
+		}(s)
+	}
+	close(start)
+	first, second := <-results, <-results
+	if (first == nil) == (second == nil) {
+		t.Fatalf("expected exactly one transition: %v, %v", first, second)
+	}
+	after, err := other.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Events) != len(before.Events)+1 {
+		t.Fatal("expected exactly one durable event")
+	}
+	return after
 }

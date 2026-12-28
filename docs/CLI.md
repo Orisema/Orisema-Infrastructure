@@ -169,7 +169,9 @@ creation leaves the application reserved in `APPLYING`. Run the isolated lab wit
 `scripts/beta2-rotation-apply-lab.sh rollback` on Linux with rootless Podman and Go.
 It builds a local probe, disables network access, cgroups and scheduled
 healthchecks for its test containers, and tears down the test resources
-only after the assertions pass. The script prints the evidence directory.
+only after the assertions pass. The script prints the private laboratory directory.
+See the [Beta 2.6 laboratory matrix](BETA2-ROTATION-LAB.md) for concurrent
+apply, lost rename acknowledgement, secret replacement and disclosure checks.
 
 Use the operation ID returned by preparation, within five minutes of
 authorization. The previous container must be running and expose exact

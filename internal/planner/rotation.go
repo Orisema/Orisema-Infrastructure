@@ -43,7 +43,7 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 		}
 	}
 	imageID := runtime.ImageID(item.ImageID)
-	if imageID == "" || matches != 1 || item.ID == "" || (item.Name != "" && strings.TrimPrefix(item.Name, "/") != name) || len(mounts) != len(svc.Secrets) {
+	if imageID == "" || matches != 1 || item.ID == "" || (item.Name != "" && strings.TrimPrefix(item.Name, "/") != name) || len(svc.Secrets) != 1 || len(mounts) != 1 {
 		return RotationEvidence{}, "", false
 	}
 	labels := item.Config.Labels
@@ -53,49 +53,26 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 			count++
 		}
 	}
-	if count != len(mounts) {
+	// Count all bindings, including unchanged ones. Only a single existing
+	// Podman mount can be replaced under the Beta 2 authorization.
+	m, binding := mounts[0], svc.Secrets[0]
+	if count != 1 || !manifest.ValidSecretBinding(m.Name, m.Target) || m.Provider != secrets.ProviderPodman || m.Name != binding.Name || m.Target != binding.Target || labels[runtime.SecretBindingPrefix+m.Target] != "podman:"+m.Name {
 		return RotationEvidence{}, "", false
 	}
-	observed := map[string]int{}
-	for _, ref := range item.Config.Secrets {
-		observed[ref.ID]++
-	}
-	if item.Config.Secrets != nil && len(item.Config.Secrets) != len(mounts) {
+	old, ok := strings.CutPrefix(labels["dev.orisema.secret."+m.Target], "podman:")
+	if !ok || !secrets.ValidPodmanIdentity(old) || !secrets.ValidPodmanIdentity(m.Identity) || old == m.Identity {
 		return RotationEvidence{}, "", false
 	}
-	var diff RotationEvidence
-	var reason string
-	for i, m := range mounts {
-		binding := svc.Secrets[i]
-		if !manifest.ValidSecretBinding(m.Name, m.Target) || m.Provider != secrets.ProviderPodman || m.Name != binding.Name || m.Target != binding.Target || labels[runtime.SecretBindingPrefix+m.Target] != "podman:"+m.Name {
-			return RotationEvidence{}, "", false
-		}
-		old, ok := strings.CutPrefix(labels["dev.orisema.secret."+m.Target], "podman:")
-		if !ok || !secrets.ValidPodmanIdentity(old) || !secrets.ValidPodmanIdentity(m.Identity) {
-			return RotationEvidence{}, "", false
-		}
-		if len(observed) > 0 {
-			if observed[old] == 0 {
-				return RotationEvidence{}, "", false
-			}
-			observed[old]--
-		}
-		if old == m.Identity {
-			continue
-		}
-		if reason != "" {
-			return RotationEvidence{}, "", false
-		}
-		// Service references contain logical names only. Provider declarations
-		// (including locators) live outside the service and are never serialized.
-		digest := ServiceDigest(svc)
-		if digest == "" {
-			return RotationEvidence{}, "", false
-		}
-		diff = RotationEvidence{ImageID: imageID, Name: m.Name, Target: m.Target, PreviousID: old, DesiredID: m.Identity, ServiceDigest: digest}
-		reason = fmt.Sprintf("name=%s target=%s provider=podman (read-only, separate authorization and apply required)", m.Name, m.Target)
+	if refs := item.Config.Secrets; refs != nil && (len(refs) != 1 || refs[0].ID != old) {
+		return RotationEvidence{}, "", false
 	}
-	return diff, reason, reason != ""
+	digest := ServiceDigest(svc)
+	if digest == "" {
+		return RotationEvidence{}, "", false
+	}
+	diff := RotationEvidence{ImageID: imageID, Name: m.Name, Target: m.Target, PreviousID: old, DesiredID: m.Identity, ServiceDigest: digest}
+	reason := fmt.Sprintf("name=%s target=%s provider=podman (read-only, separate authorization and apply required)", m.Name, m.Target)
+	return diff, reason, true
 }
 
 // ServiceDigest binds the declared service to the rotation authorization.

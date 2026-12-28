@@ -71,7 +71,7 @@ canary=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')
 mkdir evidence
 assert_redacted() {
  local status=0
- printf '%s\n' "$canary" lab-old lab-new private-source- | LC_ALL=C grep -aF -f - -- "$@" >/dev/null || status=$?
+ printf '%s\n' "$canary" lab-old lab-new lab-fixed private-source- | LC_ALL=C grep -aF -f - -- "$@" >/dev/null || status=$?
  if [[ $status != 1 ]]; then
   echo "Evidence contains a canary or could not be checked" >&2
   return 1
@@ -115,9 +115,46 @@ j="$lab/journal"
 orisema operation init --journal "$j"
 echo DEPLOY | orisema deploy --journal "$j" old.yaml
 previous=$(podman inspect orisema-demo-web --format '{{.Id}}')
-# A private parent under HOME allows testing the file mode independently
-# of the world-writable /tmp parent. File rotation is deliberately unsupported.
 if [[ $mode == race ]]; then
+ # A second, unchanged mount must not be confused with a single mount
+ # whose external identity changes. Ordinary deploy and NOOP still work.
+ printf '%s-fixed' "$canary" | podman secret create lab-fixed - >/dev/null
+ for phase in old new; do
+  awk '
+   /^name: demo$/ {print "name: pair"; next}
+   /^services:/ {
+    print "  - name: fixed"
+    print "    source:"
+    print "      podman:"
+    print "        name: lab-fixed"
+   }
+   /^    healthcheck:/ {
+    print "      - name: fixed"
+    print "        target: second"
+   }
+   {print}
+  ' "$phase.yaml" >"pair-$phase.yaml"
+ done
+ echo DEPLOY | orisema deploy --journal "$j" pair-old.yaml >pair-deploy.txt
+ pair=$(podman inspect orisema-pair-web --format '{{.Id}}')
+ podman inspect "$pair" --format '{{json .Config.Labels}}' >evidence/pair.labels
+ orisema plan pair-old.yaml >pair-noop.txt
+ grep -Fq '[NOOP]' pair-noop.txt
+ cp effects pair-effects.txt
+ orisema plan pair-new.yaml >pair-plan.txt
+ orisema update plan pair-new.yaml >pair-update.txt
+ grep -Fq '[DRIFT]' pair-plan.txt
+ grep -Fq '[BLOCKED]' pair-update.txt
+ if grep -Fq SECRET_ROTATION_PLAN pair-plan.txt pair-update.txt; then exit 1; fi
+ if orisema update prepare pair-new.yaml web --journal "$j" --secret-rotation >pair-prepare.txt 2>&1; then exit 1; fi
+ grep -Fq 'secret rotation requires exclusive eligible drift' pair-prepare.txt
+ cmp effects pair-effects.txt
+ [[ $(podman inspect orisema-pair-web --format '{{.Id}} {{.State.Running}}') == "$pair true" ]]
+ ! compgen -G "$j/update-*.json" >/dev/null || exit 1
+ echo "PASS: unchanged second binding blocked rotation before intent or mutation"
+
+ # A private parent under HOME allows testing the file mode independently
+ # of the world-writable /tmp parent. File rotation is deliberately unsupported.
  source_dir=$(mktemp -d "$HOME/.orisema-rotation.XXXXXXXX")
  source_file="$source_dir/private-source-token"
  trap 'rm -f -- "$source_file"; rmdir -- "$source_dir"' EXIT
@@ -273,5 +310,9 @@ if grep -Eq 'lab-old|lab-new' outcome.txt "$j/$id.json"; then exit 1; fi
 check_evidence "$previous" "$candidate"
 # Explicit teardown only after every assertion succeeds. Preserve on failure.
 podman rm -f "$candidate" "$previous" >/dev/null
+if [[ $mode == race ]]; then
+ podman rm -f "$pair" >/dev/null
+ podman secret rm lab-fixed >/dev/null
+fi
 podman secret rm lab-old lab-new >/dev/null
 podman rmi localhost/rotation:lab "$other_image" >/dev/null

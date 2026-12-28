@@ -70,7 +70,7 @@ func TestHelpAndOperationalInventoryCoverEveryPublicCommand(t *testing.T) {
 	rotation := map[string][]string{
 		"plan":                   {"SECRET_ROTATION_PLAN"},
 		"update plan":            {"SECRET_ROTATION_PLAN"},
-		"update prepare":         {"--secret-rotation", "PENDING"},
+		"update prepare":         {"--secret-rotation", "PENDING", "Exactly one secret binding"},
 		"update authorize":       {"AUTHORIZE SECRET ROTATION application/service operation-id", "PREPARING"},
 		"update close-rotation":  {"CLOSE SECRET ROTATION application/service operation-id", "REVIEW_CLOSED"},
 		"update apply":           {"APPLY SECRET ROTATION application/service operation-id", "APPLYING"},

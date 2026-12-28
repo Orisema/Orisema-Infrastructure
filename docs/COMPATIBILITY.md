@@ -182,9 +182,9 @@ identity comparison. Missing binding evidence prevents rotation planning.
 There is no automatic backfill or relabeling.
 
 Both `plan` and `update plan` report `SECRET_ROTATION_PLAN` for a single
-managed service with a declared healthcheck and exactly one changed Podman
-identity. Every binding must retain its logical name, target and Podman
-provider. Other managed fields must match under the NOOP comparison above.
+managed service with a declared healthcheck and a single secret mount in
+total. Its Podman identity must change while its logical name, target and
+provider stay the same. Other managed fields must match under the NOOP comparison above.
 For rotation, each declared network attachment must also report the full
 resolved `NetworkID`. A missing or different ID adds network drift even when
 the name and label match. Image-only updates retain the existing checks
@@ -243,3 +243,20 @@ retain a compatible recovery binary and preserve the original journal
 directory. Never edit, remove or split records to bypass validation.
 Installer version selection does not migrate journals or restore application
 data. See the [audit](BETA2-AUDIT.md) and [release criteria](BETA2-RELEASE-GATE.md).
+
+## Beta 2.8 single binding rotation
+
+A second secret binding, even unchanged, leaves a secret identity change
+as DRIFT in plan and BLOCKED in update plan. Rotation preparation cannot
+reserve the application. This restriction does not change deploy, NOOP
+comparison, image-only updates or public environment and network checks.
+
+The v4 format and fingerprint remain unchanged. Earlier multi-binding
+records retain these boundaries:
+
+| Recorded state | Supported action |
+| --- | --- |
+| PENDING or PREPARING | Close with `update close-rotation`. Authorization and apply are blocked even with a matching old fingerprint. |
+| Pending runtime mutation or no recorded candidate after admission | Preserve both slots and diagnose. Do not replay apply or edit the journal. |
+| Candidate already recorded with no pending mutation | Continue verification or manual rollback only when the state allows it. Every binding must still match the original evidence. |
+| Terminal history | Read normally. No conversion or new execution. |

@@ -53,8 +53,7 @@ func (r *rotationApply) bindings(ctx context.Context) (map[string][]secrets.Reso
 	res := r.authorized.Resources[0]
 	req := operation.UpdateIntentRequest{Application: m.Name, Service: res.Service, ResourceName: res.Name, ResourceID: res.ID,
 		CurrentImage: m.Services[0].Image, TargetImage: m.Services[0].Image, Bindings: updateBindingEvidence(m, res.Service, mounts, nets)}
-	fresh, err := operation.RotationIntent(req, r.authorized.Intent.Rotation)
-	if err != nil || fresh.PlanFingerprint != r.authorized.Intent.PlanFingerprint {
+	if !r.authorized.MatchesRotationPlan(req) {
 		return nil, nil, errRotationChanged
 	}
 	return mounts, nets, nil

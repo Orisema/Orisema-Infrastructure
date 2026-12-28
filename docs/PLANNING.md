@@ -7,7 +7,7 @@
 - `DRIFT`: an owned container differs in any supported declared field, including image, ports, healthcheck, restart policy, resolved secret metadata, public configuration or external-network binding.
 - `NOOP`: ownership and every supported declared field match conservatively.
 
-For a single eligible Podman identity change, `plan` and `update plan`
+For one eligible service with exactly one Podman secret binding whose identity changes, `plan` and `update plan`
 display `SECRET_ROTATION_PLAN`. The underlying action remains `DRIFT` and
 deploy stays blocked. See the [rotation procedure](CLI.md#secret-rotation-review).
 

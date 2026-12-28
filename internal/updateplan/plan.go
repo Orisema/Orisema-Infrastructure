@@ -67,7 +67,7 @@ func Build(m *manifest.Manifest, inspected []planner.Step) []Step {
 			step.Action = Noop
 			step.Reason = "declared managed fields already match"
 		case planner.Drift:
-			if len(m.Services) == 1 && len(inspected) == 1 && len(evidence.TypedDifferences) == 1 && evidence.TypedDifferences[0].Kind == planner.DifferenceRotation && evidence.CurrentID != "" && evidence.CurrentImage == service.Image && service.Healthcheck != nil && len(service.Secrets) > 0 {
+			if len(m.Services) == 1 && len(inspected) == 1 && len(evidence.TypedDifferences) == 1 && evidence.TypedDifferences[0].Kind == planner.DifferenceRotation && evidence.CurrentID != "" && evidence.CurrentImage == service.Image && service.Healthcheck != nil && len(service.Secrets) == 1 {
 				step.Rotation = evidence.Rotation
 				step.Action = SecretRotationPlan
 				step.Reason = evidence.Reason

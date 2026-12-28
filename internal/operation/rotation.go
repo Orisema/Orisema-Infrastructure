@@ -25,15 +25,33 @@ func (op Operation) SecretRotationIntent() bool {
 	return op.Intent != nil && op.Intent.Contract == rotationContract
 }
 
-// RotationIntent derives the same evidence at preparation, authorization and load.
+func singleRotationBinding(b *UpdateBindingEvidence) bool {
+	return b != nil && len(b.Secrets) == 1
+}
+
+// RotationIntent derives evidence for a new single-binding rotation.
 func RotationIntent(req UpdateIntentRequest, r *planner.RotationEvidence) (*UpdateIntent, error) {
-	if r == nil || !containerID.MatchString(r.ImageID) {
+	if !singleRotationBinding(req.Bindings) || r == nil || !containerID.MatchString(r.ImageID) {
 		return nil, invalidRotation
 	}
 	return rotationEvidenceIntent(req, r)
 }
 
-// Older v4 reviews can still be loaded and closed, but never authorized or applied.
+// MatchesRotationPlan compares fresh metadata with a validated journal entry.
+// Preserve verification and manual recovery for candidates created before
+// the single-binding restriction. This check never admits a new execution.
+func (op Operation) MatchesRotationPlan(req UpdateIntentRequest) bool {
+	if !op.SecretRotationIntent() || op.Intent.Rotation == nil || op.Intent.Rotation.ImageID == "" {
+		return false
+	}
+	if !singleRotationBinding(op.Intent.Bindings) && (op.Execution == nil || op.Execution.CandidateID == "" || op.Execution.PendingStep != "") {
+		return false
+	}
+	fresh, err := rotationEvidenceIntent(req, op.Intent.Rotation)
+	return err == nil && fresh.PlanFingerprint == op.Intent.PlanFingerprint
+}
+
+// Retain the original v4 fingerprint algorithm for reading historical records.
 func rotationEvidenceIntent(req UpdateIntentRequest, r *planner.RotationEvidence) (*UpdateIntent, error) {
 	if r == nil || req.Bindings == nil || !manifest.ValidIdentifier(req.Application) || !manifest.ValidIdentifier(req.Service) ||
 		req.ResourceName != "orisema-"+req.Application+"-"+req.Service || req.ResourceID == "" || req.CurrentImage == "" || req.CurrentImage != req.TargetImage ||

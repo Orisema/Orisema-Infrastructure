@@ -33,7 +33,7 @@ operator's store. The test creates synthetic inputs and disposable resources.
 | --- | --- |
 | healthy | A substituted probe is rejected without journal changes. The declared healthy probe permits COMPLETED. |
 | rollback | Terminal failure requires manual recovery. Wrong confirmation changes nothing. The failed candidate survives and the original ID returns. A substituted probe blocks ROLLED_BACK until the declared probe succeeds. |
-| race | A file source, unsafe file permissions and a different target are rejected before creating an update. Two apply processes sharing one authorization produce exactly one successful stop, rename and run sequence. |
+| race | A separate two-mount deployment initially reports NOOP. Changing only one identity yields DRIFT and BLOCKED. Preparation leaves the original running without a new intent. A file source, unsafe file permissions and a different target are rejected before creating an update. Two apply processes sharing one authorization produce exactly one successful stop, rename and run sequence. |
 | interrupt | Podman renames the old unit but the wrapper reports failure. Diagnosis retains pending rename-previous and the original ID under the backup name. |
 | replace | After rename, the wrapper replaces the desired synthetic secret under its original name. Its new ID blocks candidate creation with create-candidate pending. |
 

@@ -117,7 +117,21 @@ if orisema update verify drift.yaml "${args[@]:1}" >drift.txt 2>&1; then exit 1;
 cmp before-verify.json "$j/$id.json"
 grep -q 'rotation blocked' drift.txt
 echo "PASS: service drift blocked without recording health"
+# A replacement probe can report healthy under the very same container ID.
+check_probe_drift() {
+ local container=$1 command=$2
+ cp "$j/$id.json" before-probe.json
+ podman update --health-cmd "/probe other" "$container" >/dev/null
+ podman healthcheck run "$container"
+ [[ $(podman inspect "$container" --format '{{.Config.Healthcheck.Test}}') == '[CMD-SHELL /probe other]' ]]
+ if orisema update "$command" "${args[@]}" >probe-drift.txt 2>&1; then exit 1; fi
+ grep -q 'rotation blocked' probe-drift.txt
+ cmp before-probe.json "$j/$id.json"
+ podman update --health-cmd "/probe check" "$container" >/dev/null
+ echo "PASS: $command rejected a substituted probe without changing the journal"
+}
 if [[ $mode == healthy ]]; then
+ check_probe_drift "$candidate" verify
  podman healthcheck run "$candidate"
  orisema update verify "${args[@]}" | tee outcome.txt
  grep -q 'state=COMPLETED' outcome.txt
@@ -132,6 +146,7 @@ else
  echo "ROLLBACK UPDATE demo/web $id" | orisema update rollback "${args[@]}" | tee -a outcome.txt
  [[ $(podman inspect orisema-demo-web --format '{{.Id}} {{.State.Running}}') == "$previous true" ]]
  [[ $(podman inspect "orisema-failed-${id#update-}" --format '{{.Id}} {{.State.Running}}') == "$candidate false" ]]
+ check_probe_drift "$previous" rollback-verify
  podman healthcheck run "$previous"
  orisema update rollback-verify "${args[@]}" | tee -a outcome.txt
  grep -q 'state=ROLLED_BACK' outcome.txt

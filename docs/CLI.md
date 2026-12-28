@@ -208,7 +208,10 @@ orisema update verify app.yaml web --journal "$journal" --operation "$id"
 ```
 
 Each invocation checks both container IDs, ownership, image, mount IDs and
-desired bindings. It records at most one observation. For `WAIT`, inspect
+desired bindings. Both containers must retain the declared shell command,
+interval, timeout and retry count throughout verification and rollback.
+A changed probe blocks the operation even if it reports healthy.
+Verify records at most one observation. For `WAIT`, inspect
 the runtime and invoke verify again when appropriate. A terminal observation
 survives interruption before the decision. Verify rechecks the pair before
 committing and requires current positive health for `COMPLETED`. A terminal

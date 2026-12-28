@@ -13,6 +13,7 @@ import (
 
 	"github.com/Orisema/Orisema-Infrastructure/internal/manifest"
 	"github.com/Orisema/Orisema-Infrastructure/internal/operation"
+	"github.com/Orisema/Orisema-Infrastructure/internal/planner"
 	"github.com/Orisema/Orisema-Infrastructure/internal/runtime"
 )
 
@@ -59,6 +60,9 @@ func (r *rotationApply) pair(op operation.Operation) (rotationPair, error) {
 		name := names[i]
 		item, err := r.client.Inspect(ctx, name)
 		if err != nil || item.ID != id || strings.TrimPrefix(item.Name, "/") != name || !runtime.Owned(item, op.Application, svc) || runtime.ImageID(item.ImageID) != rot.ImageID {
+			return p, errRotationChanged
+		}
+		if !planner.MatchesHealthcheck(r.original.Services[0].Healthcheck, item) {
 			return p, errRotationChanged
 		}
 		if item.State.Running {

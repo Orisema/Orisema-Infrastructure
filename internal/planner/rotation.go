@@ -88,12 +88,21 @@ func rotationDifference(app string, svc manifest.Service, item runtime.Inspectio
 		}
 		// Service references contain logical names only. Provider declarations
 		// (including locators) live outside the service and are never serialized.
-		data, err := json.Marshal(svc)
-		if err != nil {
+		digest := ServiceDigest(svc)
+		if digest == "" {
 			return RotationEvidence{}, "", false
 		}
-		diff = RotationEvidence{ImageID: imageID, Name: m.Name, Target: m.Target, PreviousID: old, DesiredID: m.Identity, ServiceDigest: fmt.Sprintf("%x", sha256.Sum256(data))}
+		diff = RotationEvidence{ImageID: imageID, Name: m.Name, Target: m.Target, PreviousID: old, DesiredID: m.Identity, ServiceDigest: digest}
 		reason = fmt.Sprintf("name=%s target=%s provider=podman (read-only, separate authorization and apply required)", m.Name, m.Target)
 	}
 	return diff, reason, reason != ""
+}
+
+// ServiceDigest binds the declared service to the rotation authorization.
+func ServiceDigest(svc manifest.Service) string {
+	data, err := json.Marshal(svc)
+	if err != nil {
+		return ""
+	}
+	return fmt.Sprintf("%x", sha256.Sum256(data))
 }

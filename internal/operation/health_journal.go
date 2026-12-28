@@ -37,6 +37,9 @@ func (s *Store) startHealthVerification(id string, policy HealthPolicy, observed
 		if err != nil {
 			return err
 		}
+		if op.SecretRotationIntent() && !update {
+			return invalidRotation
+		}
 		if op.Health != nil {
 			return errors.New("health verification has already been started")
 		}
@@ -71,6 +74,11 @@ func (s *Store) startHealthVerification(id string, policy HealthPolicy, observed
 		op.Events = append(op.Events, Event{At: at, From: op.State, To: Verifying, Step: "health-verification", Detail: "verification policy persisted"})
 		op.State, op.UpdatedAt = Verifying, at
 		op.Health = &HealthVerification{StartedAt: at, Policy: policy, VerificationResources: verificationResources, Evaluation: evaluation}
+		if op.SecretRotationIntent() {
+			if err := validate(op); err != nil {
+				return err
+			}
+		}
 		path, _ := s.path(id)
 		if err := s.atomicWrite(path, op); err != nil {
 			return err
@@ -127,6 +135,11 @@ func (s *Store) updateHealthVerification(id string, observation *HealthObservati
 		op.UpdatedAt = now
 		detail := fmt.Sprintf("health evaluation %s", evaluation.Status)
 		op.Events = append(op.Events, Event{At: now, From: Verifying, To: Verifying, Step: "health-observation", Detail: detail})
+		if op.SecretRotationIntent() {
+			if err := validate(op); err != nil {
+				return err
+			}
+		}
 		path, _ := s.path(id)
 		if err := s.atomicWrite(path, op); err != nil {
 			return err
@@ -160,6 +173,9 @@ func validateHealthVerification(op Operation) error {
 		return errors.New("health verification start is invalid")
 	}
 	if op.Execution != nil {
+		if op.Intent == nil {
+			return errors.New("missing health verification intent")
+		}
 		complete, _, _ := ResourceEvidenceComplete(op.Health.VerificationResources)
 		if !complete {
 			return errors.New("health verification resources are incomplete or ambiguous")

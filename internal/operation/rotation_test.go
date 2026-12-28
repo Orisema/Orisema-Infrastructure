@@ -102,6 +102,11 @@ func TestRotationConcurrentAuthorizationAndExecutionGate(t *testing.T) {
 }
 
 func TestRotationApplySingleAdmissionAndHistory(t *testing.T) {
+	appliedRotation(t)
+}
+
+func appliedRotation(t *testing.T) (*Store, Operation) {
+	t.Helper()
 	store, op := rotationFixture(t)
 	fp := op.Intent.PlanFingerprint
 	if _, err := store.AuthorizeRotationIntent(op.ID, fp, op.Resources, time.Time{}); err != nil {
@@ -170,6 +175,7 @@ func TestRotationApplySingleAdmissionAndHistory(t *testing.T) {
 	if ValidateSnapshot(current) == nil {
 		t.Fatal("out of order event accepted")
 	}
+	return store, check("")
 }
 
 func TestRotationApplyExpiration(t *testing.T) {
@@ -211,5 +217,90 @@ func TestLegacyRotationWithoutImageCanOnlyClose(t *testing.T) {
 	}
 	if err = store.CloseRotationReview(old.ID, old.Application, i.Service); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestRotationVerificationAndRollback(t *testing.T) {
+	for _, status := range []string{"healthy", "unhealthy"} {
+		t.Run(status, func(t *testing.T) {
+			store, op := appliedRotation(t)
+			id := op.ID
+			observed := rollbackResources(op, false)
+			policy := HealthPolicy{Timeout: time.Minute, MaxConsecutiveUnhealthy: 1}
+			if _, err := store.StartHealthVerification(id, policy, time.Time{}); err == nil {
+				t.Fatal("unbound health accepted")
+			}
+			check := func(next Operation, err error) Operation {
+				t.Helper()
+				if err != nil {
+					t.Fatal(err)
+				}
+				persisted, err := store.Load(id)
+				if err != nil || persisted.State != next.State {
+					t.Fatalf("reload: %v", err)
+				}
+				return persisted
+			}
+			op = check(store.StartUpdateHealthVerification(id, policy, observed, time.Time{}))
+			observe := func(status string) Operation {
+				now := time.Now().UTC()
+				return check(store.RecordHealthObservation(id, HealthObservation{At: now, RuntimeAvailable: true, Running: true, HealthcheckPresent: true, Status: status}, now))
+			}
+			op = observe("starting")
+			if op.State != Verifying || op.Health.Evaluation.Terminal || op.Decision != nil {
+				t.Fatal("expected WAIT")
+			}
+			if _, err := store.CommitVerificationDecision(id, observed, time.Time{}); err == nil {
+				t.Fatal("committed WAIT")
+			}
+			op = observe(status)
+			if !op.Health.Evaluation.Terminal {
+				t.Fatal("missing terminal observation")
+			}
+			changed := rollbackResources(op, false)
+			changed[1].ID = strings.Repeat("8", 64)
+			if _, err := store.CommitVerificationDecision(id, changed, time.Time{}); err == nil {
+				t.Fatal("accepted changed backup")
+			}
+			op = check(store.CommitVerificationDecision(id, observed, time.Time{}))
+			if _, err := store.CommitVerificationDecision(id, observed, time.Time{}); err == nil {
+				t.Fatal("duplicate decision")
+			}
+			if status == "healthy" {
+				if op.State != Completed || op.Decision.Action != VerificationComplete {
+					t.Fatal("expected completion")
+				}
+				return
+			}
+			if op.State != RecoveryRequired || op.Rollback != nil {
+				t.Fatal("expected manual recovery")
+			}
+			if _, err := store.BeginUpdateRollback(id, "other", observed, time.Time{}); err == nil {
+				t.Fatal("accepted arbitrary slot")
+			}
+			op = check(store.BeginUpdateRollback(id, RotationFailedName(id), observed, time.Time{}))
+			if _, err := store.BeginUpdateRollback(id, RotationFailedName(id), observed, time.Time{}); err == nil {
+				t.Fatal("rollback replay")
+			}
+			for i, step := range []string{"candidate-stopped", "candidate-renamed", "previous-renamed", "previous-started"} {
+				if i > 0 {
+					check(store.PrepareUpdateRollbackStep(id, []string{"", "rename-candidate", "rename-previous", "start-previous"}[i], time.Time{}))
+				}
+				op = check(store.RecordUpdateRollbackStep(id, step, time.Time{}))
+			}
+			restored := rollbackResources(op, true)
+			op = check(store.RecordUpdateRollbackHealth(id, restored, "starting", time.Time{}))
+			if op.State != RollingBack {
+				t.Fatal("premature rollback completion")
+			}
+			op = check(store.RecordUpdateRollbackHealth(id, restored, "healthy", time.Time{}))
+			if op.State != RolledBack {
+				t.Fatal("rollback incomplete")
+			}
+			op.Events[len(op.Events)-2].Step = "previous-started"
+			if ValidateSnapshot(op) == nil {
+				t.Fatal("accepted forged rollback event")
+			}
+		})
 	}
 }

@@ -63,7 +63,7 @@ func (s *Store) BeginRotationExecution(id string, inspect func(Operation) (strin
 // visible to diagnosis, but cannot be resumed by another apply.
 func validateRotationExecution(op Operation) error {
 	e := op.Execution
-	if op.State != Applying || op.Authorization == nil || e == nil ||
+	if op.Authorization == nil || e == nil ||
 		e.BackupName != RotationBackupName(op.ID) || e.PreviousID != op.Resources[0].ID ||
 		!containerID.MatchString(e.PreviousID) || e.StartedAt.After(op.Authorization.At.Add(UpdateAuthorizationTTL)) {
 		return invalidRotation
@@ -71,6 +71,17 @@ func validateRotationExecution(op Operation) error {
 	steps := []string{"rotation-execution-started", "previous-stopped", "rename-previous-prepared", "previous-renamed", "create-candidate-prepared", "candidate-created"}
 	pending := []string{"stop-previous", "", "rename-previous", "", "create-candidate", ""}
 	events := op.Events[2:]
+	if op.State != Applying {
+		if len(events) <= len(steps) || e.CandidateID == "" {
+			return invalidRotation
+		}
+		if err := validateRotationOutcome(op, events[len(steps):]); err != nil {
+			return err
+		}
+		events = events[:len(steps)]
+	} else if op.Health != nil || op.Decision != nil || op.Rollback != nil || op.Failure != "" {
+		return invalidRotation
+	}
 	n := len(events)
 	if n < 1 || n > len(steps) || events[0].At != e.StartedAt || e.PendingStep != pending[n-1] ||
 		e.PreviousStopped != (n >= 2) || e.PreviousRenamed != (n >= 4) {

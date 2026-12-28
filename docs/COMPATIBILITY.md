@@ -216,5 +216,10 @@ the configuration and plan fingerprints. Older v4 reviews without an image ID
 can be inspected and closed. Close and prepare a new review before proceeding.
 They cannot be authorized or applied. After admission, keep a Beta 2.4
 or newer compatible binary. Beta 2.3 rejects execution evidence in v4 records.
-Rotation verify and rollback are still unavailable. See the
-[lab-only procedure](CLI.md#podman-rotation-apply).
+
+## Beta 2.5 — Podman rotation outcomes
+
+Use Beta 2.5 or newer for a store once v4 health observations, decisions or
+rollback steps are recorded. Beta 2.4 rejects these records. No conversion
+of an intact applied v4 candidate is required. Partial runtime mutations
+cannot be replayed. See the [lab-only procedure](CLI.md#podman-rotation-verification-and-manual-rollback).

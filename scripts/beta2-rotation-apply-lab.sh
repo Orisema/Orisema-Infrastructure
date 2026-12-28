@@ -5,6 +5,8 @@
 set -euo pipefail
 [[ $EUID != 0 && $(uname -s) == Linux ]] || exit 2
 cd "$(dirname "$0")/.."
+mode=${1:-healthy}
+[[ $mode == healthy || $mode == rollback ]] || exit 2
 umask 077
 lab=$(mktemp -d /tmp/orisema-rotation.XXXXXXXX)
 echo "Isolated laboratory: $lab"
@@ -19,12 +21,18 @@ cat > probe.go <<'GO'
 package main
 import ("os"; "time")
 func main() {
- if len(os.Args)>1 {return}
+ if len(os.Args)>1 {
+  if os.Args[1]=="fail" {if os.WriteFile("/fail",nil,0600)!=nil {os.Exit(2)};return}
+  if _,err:=os.Stat("/fail");err==nil {os.Exit(1)}
+  return
+ }
  for { time.Sleep(time.Hour) }
 }
 GO
 CGO_ENABLED=0 go build -o image/probe probe.go
-tar -cf probe.tar -C image probe
+mkdir image/bin
+ln -s /probe image/bin/sh
+tar -cf probe.tar -C image probe bin
 cat > podman <<'SH'
 #!/bin/sh
 set -eu
@@ -59,7 +67,7 @@ services:
       command: "/probe check"
       interval: 30s
       timeout: 5s
-      retries: 3
+      retries: 1
 YAML
 done
 j="$lab/journal"
@@ -75,7 +83,7 @@ echo "AUTHORIZE SECRET ROTATION demo/web $id" | orisema update authorize "${args
 # original running and the PREPARING journal byte-for-byte unchanged.
 original_image=$(podman inspect orisema-demo-web --format '{{.Image}}')
 echo revision-2 > image/revision
-tar -cf changed.tar -C image probe revision
+tar -cf changed.tar -C image probe bin revision
 podman import --change 'CMD ["/probe"]' changed.tar localhost/rotation:lab >/dev/null
 other_image=$(podman image inspect --format '{{.Id}}' localhost/rotation:lab)
 [[ $other_image != "$original_image" ]]
@@ -103,6 +111,47 @@ grep -Fq "Rotation candidate created: $candidate state=APPLYING" apply.txt
 grep -Fq "\"candidateId\": \"$candidate\"" "$j/$id.json"
 if grep -Eq 'lab-old|lab-new' prepare.txt apply.txt "$j/$id.json"; then exit 1; fi
 echo "PASS: candidate and preserved unit have the expected IDs and mounts"
+cp "$j/$id.json" before-verify.json
+sed 's/interval: 30s/interval: 45s/' new.yaml > drift.yaml
+if orisema update verify drift.yaml "${args[@]:1}" >drift.txt 2>&1; then exit 1; fi
+cmp before-verify.json "$j/$id.json"
+grep -q 'rotation blocked' drift.txt
+echo "PASS: service drift blocked without recording health"
+# A replacement probe can report healthy under the very same container ID.
+check_probe_drift() {
+ local container=$1 command=$2
+ cp "$j/$id.json" before-probe.json
+ podman update --health-cmd "/probe other" "$container" >/dev/null
+ podman healthcheck run "$container"
+ [[ $(podman inspect "$container" --format '{{.Config.Healthcheck.Test}}') == '[CMD-SHELL /probe other]' ]]
+ if orisema update "$command" "${args[@]}" >probe-drift.txt 2>&1; then exit 1; fi
+ grep -q 'rotation blocked' probe-drift.txt
+ cmp before-probe.json "$j/$id.json"
+ podman update --health-cmd "/probe check" "$container" >/dev/null
+ echo "PASS: $command rejected a substituted probe without changing the journal"
+}
+if [[ $mode == healthy ]]; then
+ check_probe_drift "$candidate" verify
+ podman healthcheck run "$candidate"
+ orisema update verify "${args[@]}" | tee outcome.txt
+ grep -q 'state=COMPLETED' outcome.txt
+else
+ podman exec "$candidate" /probe fail
+ if podman healthcheck run "$candidate"; then exit 1; fi
+ orisema update verify "${args[@]}" | tee outcome.txt
+ grep -q 'state=RECOVERY_REQUIRED' outcome.txt
+ cp "$j/$id.json" before-rollback.json
+ if echo NO | orisema update rollback "${args[@]}" >cancel.txt 2>&1; then exit 1; fi
+ cmp before-rollback.json "$j/$id.json"
+ echo "ROLLBACK UPDATE demo/web $id" | orisema update rollback "${args[@]}" | tee -a outcome.txt
+ [[ $(podman inspect orisema-demo-web --format '{{.Id}} {{.State.Running}}') == "$previous true" ]]
+ [[ $(podman inspect "orisema-failed-${id#update-}" --format '{{.Id}} {{.State.Running}}') == "$candidate false" ]]
+ check_probe_drift "$previous" rollback-verify
+ podman healthcheck run "$previous"
+ orisema update rollback-verify "${args[@]}" | tee -a outcome.txt
+ grep -q 'state=ROLLED_BACK' outcome.txt
+fi
+if grep -Eq 'lab-old|lab-new' outcome.txt "$j/$id.json"; then exit 1; fi
 # Explicit teardown only after every assertion succeeds. Preserve on failure.
 podman rm -f "$candidate" "$previous" >/dev/null
 podman secret rm lab-old lab-new >/dev/null

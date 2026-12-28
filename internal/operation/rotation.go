@@ -103,8 +103,11 @@ func (s *Store) AuthorizeRotationIntent(id, fingerprint string, observed []Resou
 func validateRotation(op Operation) error {
 	i := op.Intent
 	if op.Type != "UPDATE" || len(op.Services) != 1 || op.Services[0] != i.Service || len(op.Resources) != 1 ||
-		op.Health != nil || op.Decision != nil || op.Rollback != nil || op.Deploy != nil ||
-		op.FileOperation != nil || op.Control != nil || op.Failure != "" {
+		op.Deploy != nil ||
+		op.FileOperation != nil || op.Control != nil {
+		return invalidRotation
+	}
+	if op.Execution == nil && (op.Health != nil || op.Decision != nil || op.Rollback != nil || op.Failure != "") {
 		return invalidRotation
 	}
 	res := op.Resources[0]

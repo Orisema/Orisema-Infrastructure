@@ -207,8 +207,8 @@ receive no automatic cleanup, retry or rollback.
 For Beta 2.4 v4 rotation, type `APPLY SECRET ROTATION application/service operation-id`.
 Apply revalidates the full plan and Podman IDs, stops and renames the previous
 container by ID and starts a candidate with the authorized image ID and resolved secret IDs. It leaves
-the application reserved in `APPLYING`. Verify, rollback, rollback-verify,
-replay and closing an admitted rotation are unavailable in this increment.
+the application reserved in `APPLYING`. Beta 2.5 adds verify and manual rollback.
+Replay and closing an admitted rotation remain unavailable.
 Use only in a disposable laboratory. See [the procedure](CLI.md#podman-rotation-apply).
 
 For a Beta 1 public-configuration intent, exact confirmation includes the
@@ -221,6 +221,7 @@ candidate. It remains `APPLYING` until explicit verify; cleanup is blocked.
 Syntax: `orisema update verify <manifest.yaml> <service> --journal <directory>
 --operation <id>`. Runtime read plus journal write. Records one observation and
 decides `COMPLETED`, `RECOVERY_REQUIRED` or `WAIT`; it never polls or cleans up.
+For v4 rotations both container IDs, mounts and desired bindings must match.
 The same decisions apply to Beta 1 public-configuration candidates after
 value-free configuration and exact resource evidence are revalidated.
 
@@ -231,7 +232,9 @@ Syntax: `orisema update rollback <manifest.yaml> <service> --journal
 <directory> --operation <id>`. Journaled runtime mutation available only to an
 intact `RECOVERY_REQUIRED` update after exact confirmation. It preserves the
 failed candidate and restores the exact previous container; application data
-is not rolled back. Public-configuration rollback restores that preserved
+is not rolled back. For v4 rotations keep the desired manifest and confirm
+`ROLLBACK UPDATE application/service operation-id`. The restored container
+retains its original mounts. Public-configuration rollback restores that preserved
 identity as-is; old public values are absent from the journal and are not
 reconstructed from the current manifest.
 

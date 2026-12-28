@@ -124,3 +124,37 @@ func TestRotationEligibility(t *testing.T) {
 		})
 	}
 }
+
+func TestRotationHealthcheckMatchesDeclaration(t *testing.T) {
+	want := &manifest.Healthcheck{Command: "true", Interval: "30s", Timeout: "5s", Retries: 3}
+	for _, tc := range []string{"match", "missing", "disabled", "exec", "extra argument", "command", "interval", "timeout", "retries"} {
+		t.Run(tc, func(t *testing.T) {
+			var item runtime.Inspection
+			if err := json.Unmarshal([]byte(`{"Config":{"Healthcheck":{"Test":["CMD-SHELL","true"],"Interval":30000000000,"Timeout":5000000000,"Retries":3}},"State":{"Healthcheck":{"Status":"healthy"}}}`), &item); err != nil {
+				t.Fatal(err)
+			}
+			probe := item.Config.Healthcheck
+			switch tc {
+			case "missing":
+				item.Config.Healthcheck = nil
+			case "disabled":
+				probe.Test = []string{"NONE"}
+			case "exec":
+				probe.Test[0] = "CMD"
+			case "extra argument":
+				probe.Test = append(probe.Test, "extra")
+			case "command":
+				probe.Test[1] = "false"
+			case "interval":
+				probe.Interval++
+			case "timeout":
+				probe.Timeout++
+			case "retries":
+				probe.Retries++
+			}
+			if MatchesHealthcheck(want, item) != (tc == "match") || MatchesHealthcheck(nil, item) {
+				t.Fatal("unexpected healthcheck match")
+			}
+		})
+	}
+}

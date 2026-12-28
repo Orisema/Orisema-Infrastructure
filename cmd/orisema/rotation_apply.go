@@ -36,7 +36,7 @@ var errRotationChanged = errors.New("rotation evidence changed or unavailable")
 // propagate a provider error, locator, or runtime output into diagnostics.
 func (r *rotationApply) bindings(ctx context.Context) (map[string][]secrets.ResolvedMount, map[string][]networks.ResolvedBinding, error) {
 	m, err := manifest.Load(r.path)
-	if err != nil || !reflect.DeepEqual(m, r.original) {
+	if err != nil || !reflect.DeepEqual(m, r.original) || planner.ServiceDigest(m.Services[0]) != r.authorized.Intent.Rotation.ServiceDigest {
 		return nil, nil, errRotationChanged
 	}
 	if !r.client.MatchesLocalImage(ctx, m.Services[0].Image, r.authorized.Intent.Rotation.ImageID) {

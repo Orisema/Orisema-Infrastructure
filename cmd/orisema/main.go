@@ -1198,9 +1198,12 @@ func runUpdateCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) 
 		}
 		if verify || rollback || rollbackVerify {
 			op, err := store.Load(args[7])
-			if err != nil || op.SecretRotationIntent() {
-				fmt.Fprintln(stderr, "verification and rollback require a supported non-rotation intent")
+			if err != nil {
+				fmt.Fprintln(stderr, "update journal unavailable")
 				return 1
+			}
+			if op.SecretRotationIntent() {
+				return runRotationContinuation(args, m, op, stdin, stdout, stderr)
 			}
 		}
 	}

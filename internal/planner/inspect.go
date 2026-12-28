@@ -195,17 +195,10 @@ func buildInspected(ctx context.Context, m *manifest.Manifest, existing []runtim
 			}
 		}
 		if h := svc.Healthcheck; h != nil {
-			actualHealth := inspected.Config.Healthcheck
-			if actualHealth == nil {
+			if inspected.Config.Healthcheck == nil {
 				reasons = append(reasons, "healthcheck missing")
-			} else {
-				interval, _ := time.ParseDuration(h.Interval)
-				timeout, _ := time.ParseDuration(h.Timeout)
-				test := actualHealth.Test
-				commandMatches := len(test) == 2 && test[0] == "CMD-SHELL" && test[1] == h.Command
-				if !commandMatches || actualHealth.Interval != int64(interval) || actualHealth.Timeout != int64(timeout) || actualHealth.Retries != h.Retries {
-					reasons = append(reasons, "healthcheck configuration differs")
-				}
+			} else if !MatchesHealthcheck(h, inspected) {
+				reasons = append(reasons, "healthcheck configuration differs")
 			}
 		} else if h := inspected.Config.Healthcheck; h != nil && !(len(h.Test) == 1 && h.Test[0] == "NONE") {
 			reasons = append(reasons, "unexpected healthcheck configured")
@@ -248,4 +241,19 @@ func hostIPMatches(expected, actual string) bool {
 	expectedIP := net.ParseIP(expected)
 	actualIP := net.ParseIP(actual)
 	return expectedIP != nil && actualIP != nil && expectedIP.Equal(actualIP)
+}
+
+// MatchesHealthcheck compares the effective Podman probe with the declared
+// shell probe. Podman can update a probe without changing the container ID.
+func MatchesHealthcheck(want *manifest.Healthcheck, item runtime.Inspection) bool {
+	got := item.Config.Healthcheck
+	if want == nil || got == nil || len(got.Test) != 2 || got.Test[0] != "CMD-SHELL" || got.Test[1] != want.Command {
+		return false
+	}
+	interval, err := time.ParseDuration(want.Interval)
+	if err != nil || got.Interval != int64(interval) {
+		return false
+	}
+	timeout, err := time.ParseDuration(want.Timeout)
+	return err == nil && got.Timeout == int64(timeout) && got.Retries == want.Retries
 }

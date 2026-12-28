@@ -164,9 +164,9 @@ not release it. Never delete journal files to release an application.
 ### Podman rotation apply
 
 **Disposable lab only.** This operation interrupts service. Even successful
-creation leaves the application reserved in `APPLYING`. This version cannot
-verify, complete, resume or roll back a rotation. Use the isolated lab
-`scripts/beta2-rotation-apply-lab.sh` on Linux with rootless Podman and Go.
+creation leaves the application reserved in `APPLYING`. Run the isolated lab with
+`scripts/beta2-rotation-apply-lab.sh healthy` and then with
+`scripts/beta2-rotation-apply-lab.sh rollback` on Linux with rootless Podman and Go.
 It builds a local probe, disables network access, cgroups and scheduled
 healthchecks for its test containers, and tears down the test resources
 only after the assertions pass. The script prints the evidence directory.
@@ -197,6 +197,47 @@ Keep the journal, both container slots and external secrets intact. A
 pending step can mean the effect occurred but could not be recorded.
 Do not rerun apply or edit the journal. No automatic action follows a
 failure. A recorded candidate ID is not a health decision.
+
+### Podman rotation verification and manual rollback
+
+Keep the desired manifest, image tag, external secrets and preserved unit
+intact. With the same operation ID and journal, run
+
+```sh
+orisema update verify app.yaml web --journal "$journal" --operation "$id"
+```
+
+Each invocation checks both container IDs, ownership, image, mount IDs and
+desired bindings. Both containers must retain the declared shell command,
+interval, timeout and retry count throughout verification and rollback.
+A changed probe blocks the operation even if it reports healthy.
+Verify records at most one observation. For `WAIT`, inspect
+the runtime and invoke verify again when appropriate. A terminal observation
+survives interruption before the decision. Verify rechecks the pair before
+committing and requires current positive health for `COMPLETED`. A terminal
+failure records `RECOVERY_REQUIRED`. Check the state even on exit code zero.
+There is no polling, automatic rollback or cleanup.
+
+Only after `RECOVERY_REQUIRED`, review the evidence and run
+
+```sh
+orisema update rollback app.yaml web --journal "$journal" --operation "$id"
+```
+
+Type `ROLLBACK UPDATE demo/web <id>` with the actual ID. The operation
+preserves the stopped candidate as `orisema-failed-<operation suffix>`
+and starts the original container under its original name using its existing
+mounts. Application data is unchanged by this procedure. After a successful
+start, check the restored unit separately with
+
+```sh
+orisema update rollback-verify app.yaml web --journal "$journal" --operation "$id"
+```
+
+Only a running, healthy original unit can reach `ROLLED_BACK`. Otherwise
+inspect the runtime before repeating rollback-verify. If a mutation was
+interrupted, preserve both units and diagnose the operation. Never replay
+rollback or manually edit pending steps.
 
 ### Applying an image or public configuration update
 

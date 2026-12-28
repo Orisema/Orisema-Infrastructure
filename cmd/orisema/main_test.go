@@ -45,10 +45,45 @@ func TestHelpAndOperationalInventoryCoverEveryPublicCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Reject stale inventory entries as well as missing paths. Each marker
+	// belongs to the heading immediately below it.
+	sections := strings.Split(string(inventory), "<!-- command: ")
+	if len(sections)-1 != len(publicCommandPaths) || strings.Count(string(inventory), "\n### `orisema ") != len(publicCommandPaths) {
+		t.Fatal("inventory commands must match the public command list exactly")
+	}
+	entries := make(map[string]string)
+	for _, section := range sections[1:] {
+		command, body, ok := strings.Cut(section, " -->\n")
+		if !ok || !strings.HasPrefix(body, "### `orisema "+command+"`\n") {
+			t.Fatalf("inventory heading mismatch for %q", command)
+		}
+		if _, exists := entries[command]; exists {
+			t.Fatalf("duplicate inventory entry for %q", command)
+		}
+		entries[command] = strings.Join(strings.Fields(body), " ")
+	}
 	for _, command := range publicCommandPaths {
-		marker := "<!-- command: " + command + " -->"
-		if strings.Count(string(inventory), marker) != 1 {
-			t.Fatalf("inventory marker %q must occur exactly once", marker)
+		if entries[command] == "" {
+			t.Fatalf("missing inventory entry for %q", command)
+		}
+	}
+	rotation := map[string][]string{
+		"plan":                   {"SECRET_ROTATION_PLAN"},
+		"update plan":            {"SECRET_ROTATION_PLAN"},
+		"update prepare":         {"--secret-rotation", "PENDING"},
+		"update authorize":       {"AUTHORIZE SECRET ROTATION application/service operation-id", "PREPARING"},
+		"update close-rotation":  {"CLOSE SECRET ROTATION application/service operation-id", "REVIEW_CLOSED"},
+		"update apply":           {"APPLY SECRET ROTATION application/service operation-id", "APPLYING"},
+		"update verify":          {"WAIT", "COMPLETED", "RECOVERY_REQUIRED"},
+		"update rollback":        {"ROLLBACK UPDATE application/service operation-id", "RECOVERY_REQUIRED"},
+		"update rollback-verify": {"ROLLING_BACK", "ROLLED_BACK"},
+		"recover operation":      {"update rollback"},
+	}
+	for command, terms := range rotation {
+		for _, term := range terms {
+			if !strings.Contains(entries[command], term) {
+				t.Errorf("%s inventory missing %q", command, term)
+			}
 		}
 	}
 }

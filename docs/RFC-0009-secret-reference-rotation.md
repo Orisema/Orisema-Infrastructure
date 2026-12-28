@@ -1,11 +1,14 @@
 # RFC-0009 — Rotação de referência de secret por substituição
 
-Status: **proposto para revisão humana; implementação runtime bloqueada**
+Status de implementação atualizado após a [decisão humana na #183](https://github.com/Orisema/Orisema-Infrastructure/issues/183#issuecomment-6855320248).
+O subconjunto Podman foi aprovado para implementação incremental. Consulte
+a [auditoria](BETA2-AUDIT.md) para a divergência sobre vínculos inalterados.
+A aprovação de release continua pendente.
 
 Issues: [#183](https://github.com/Orisema/Orisema-Infrastructure/issues/183),
 [#184](https://github.com/Orisema/Orisema-Infrastructure/issues/184)
 
-Contratos existentes: `orisema.dev/v1alpha3`,
+Contratos na elaboração da proposta: `orisema.dev/v1alpha3`,
 `orisema-update-intent-v2` e `orisema-update-intent-v3-public-config-prepare`
 
 ## Resumo
@@ -16,13 +19,13 @@ externo, lê seu valor para planejamento ou atualiza o container em execução.
 Ele resolve metadados, preserva a unidade anterior, cria um candidato completo,
 verifica saúde e oferece rollback manual.
 
-Este documento não autoriza implementação. Parser, planner, journal e runtime
-permanecem inalterados até a revisão humana deste contrato e a aprovação
-explícita do menor subconjunto.
+O texto abaixo registra a proposta original e seus critérios de revisão.
+A [CLI](CLI.md#secret-rotation-review) documenta as confirmações entregues
+e a [matriz](COMPATIBILITY.md#beta-2-store-compatibility) descreve o formato v4.
 
-## Problema
+## Problema na Beta 1
 
-Hoje um update de imagem preserva e revalida secrets já declarados, mas uma
+Na Beta 1, um update de imagem preserva e revalida secrets já declarados, mas uma
 troca de referência, identidade ou target produz `DRIFT` inelegível. Para girar
 uma credencial, o operador precisa recriar a aplicação fora do fluxo durável e
 perde a unidade de rollback.
@@ -218,7 +221,7 @@ Cada etapa terá issue e revisão próprias. Persistência/concorrência exige r
 detector; efeitos runtime exigem Podman isolado. Nenhuma issue de implementação
 runtime deve ser aberta antes da aprovação humana desta RFC.
 
-## Gate da RFC
+## Gate da RFC na proposta original
 
 - [ ] invariantes e matriz revisadas por humano;
 - [ ] subconjunto Podman de um binding aprovado explicitamente;

@@ -210,18 +210,14 @@ Consulte a [auditoria da Beta 1](docs/BETA1-AUDIT.md).
 
 ## Beta 2 — rotação segura de referências de secrets
 
-- [ ] Revisar o contrato e o modelo de ameaça antes de alterar o runtime
-  ([RFC-0009](docs/RFC-0009-secret-reference-rotation.md), #183, #184).
-- [ ] Classificar drift de secret por tipos fechados sem transportar valor ou
-  locator privado.
-- [ ] Começar pelo menor subconjunto aprovado: uma referência Podman, um
-  binding existente, um serviço e nenhum outro drift.
-- [ ] Vincular intenção v4, confirmação e admissão ao mesmo plano e
-  identidades externas.
-- [ ] Criar candidato completo, verificar saúde e restaurar a unidade anterior
-  por rollback manual.
-- [ ] Exercitar troca de identidade, concorrência, interrupção e redaction em
-  laboratório isolado antes de release.
+- [x] Revisão humana da [RFC-0009](docs/RFC-0009-secret-reference-rotation.md) e do subconjunto Podman (#184).
+- [x] Classificação de drift e plano somente leitura (#186).
+- [x] Intenção v4 e autorização vinculadas às identidades observadas (#188).
+- [x] Aplicação confirmada e preservação do container anterior (#190).
+- [x] Verificação de saúde, decisão persistente e rollback manual (#192).
+- [x] [Laboratórios](docs/BETA2-ROTATION-LAB.md) de concorrência, interrupção, troca de identidade e proteção de evidências (#194).
+- [ ] Concluir a [auditoria](docs/BETA2-AUDIT.md) com decisão sobre vínculos adicionais inalterados.
+- [ ] Validar o commit candidato e obter autorização humana conforme os [critérios de liberação](docs/BETA2-RELEASE-GATE.md) da #183.
 
 **Adiado:** provider `file`, inclusão/remoção de mounts, mudança de target,
 drift combinado, lifecycle de secrets, dados e múltiplos serviços.

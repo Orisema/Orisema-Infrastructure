@@ -1,6 +1,6 @@
 # Manual do mantenedor
 
-Este manual é o mapa de manutenção do Orisema Infrastructure na Alpha 10. O
+Este manual é o mapa de manutenção do Orisema Infrastructure na Beta 2. O
 [inventário da CLI](CLI-INVENTORY.md) é a referência de sintaxe e códigos de
 saída; este documento explica fronteiras, dependências e evidências.
 
@@ -63,8 +63,9 @@ resultar em estado diagnosticável e recuperação conservadora.
 Execute sempre `go test ./...`, `go vet ./...` e `git diff --check`. Use
 `go test -race` nos pacotes que tratam journal, arquivos ou concorrência. Uma
 mudança de Podman, secrets, backup, update, recovery ou SSH também deve passar
-no laboratório correspondente de `.github/workflows/go.yml`. Release exige o
-gate separado de compatibilidade e distribuição da issue #150.
+no laboratório correspondente. Na Beta 2, os cinco modos do
+[laboratório de rotação](BETA2-ROTATION-LAB.md) são executados separadamente
+da CI comum. Siga os [critérios de liberação](BETA2-RELEASE-GATE.md).
 
 Não substitua evidência faltante por expectativa. Registre versão do sistema,
 Podman, commit, comandos, códigos de saída e limpeza. Artefatos de CI são
@@ -73,7 +74,7 @@ evidência auxiliar; uma aprovação humana continua necessária.
 ## Incidente e recuperação
 
 Pare novas mutações, preserve journal e saídas, e use primeiro `doctor`,
-`operation diagnose` ou `recover operation`. Não edite JSON nem remova locks
+`operation diagnose` ou, para updates de imagem e configuração pública, `recover operation`. Para rotação v4 em `RECOVERY_REQUIRED`, siga o [rollback manual](CLI.md#podman-rotation-verification-and-manual-rollback). Não edite JSON nem remova locks
 manualmente. Aplique apenas a recuperação explicitamente suportada após
 revalidar identidade/ownership. Backup do Orisema não é backup de banco ou
 volume: restaure dados da aplicação com procedimento próprio.

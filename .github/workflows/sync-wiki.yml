@@ -8,41 +8,82 @@ on:
       - "docs/**"
       - "scripts/sync_wiki.py"
       - ".github/workflows/sync-wiki.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "*.md"
+      - "docs/**"
+      - "scripts/sync_wiki.py"
+      - ".github/workflows/sync-wiki.yml"
   workflow_dispatch:
 
 permissions:
-  contents: write
-
-concurrency:
-  group: wiki-sync
-  cancel-in-progress: false
+  contents: read
 
 jobs:
-  sync:
+  preview:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Clone wiki
-        env:
-          GH_TOKEN: ${{ secrets.WIKI_PUSH_TOKEN }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check out wiki without retaining credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ github.repository }}.wiki
+          ref: master
+          path: wiki
+          persist-credentials: false
+      - name: Check generation, Home and idempotence
         run: |
-          test -n "$GH_TOKEN" || { echo "Set WIKI_PUSH_TOKEN (fine-grained token with Contents: read/write on this repository)."; exit 1; }
-          HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="$HEADER" clone "https://github.com/${{ github.repository }}.wiki.git" /tmp/orisema-wiki
+          set -euo pipefail
+          test -s wiki/Home.md
+          python3 scripts/sync_wiki.py wiki
+          test -s wiki/_Sidebar.md
+          git -C wiki add --all
+          git -C wiki diff --exit-code --quiet HEAD -- Home.md
+          first=$(git -C wiki write-tree)
+          python3 scripts/sync_wiki.py wiki
+          git -C wiki add --all
+          test "$(git -C wiki write-tree)" = "$first"
+
+  sync:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: wiki-sync
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check out wiki with the job token
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ github.repository }}.wiki
+          ref: master
+          path: wiki
+          token: ${{ github.token }}
       - name: Generate wiki pages and navigation
-        run: python3 scripts/sync_wiki.py /tmp/orisema-wiki
-      - name: Publish changes
-        working-directory: /tmp/orisema-wiki
-        env:
-          GH_TOKEN: ${{ secrets.WIKI_PUSH_TOKEN }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          set -euo pipefail
+          test -s wiki/Home.md
+          python3 scripts/sync_wiki.py wiki
+          test -s wiki/_Sidebar.md
+      - name: Publish changes
+        working-directory: wiki
+        run: |
+          set -euo pipefail
           git add --all
+          git diff --exit-code --quiet HEAD -- Home.md
           if git diff --cached --quiet; then
             echo "Wiki already up to date."
             exit 0
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "docs: sync wiki from main"
-          HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.extraheader="$HEADER" push origin HEAD
+          git push origin HEAD:refs/heads/master

@@ -6,13 +6,15 @@ versionamento usa SemVer com identificadores de pré-lançamento.
 
 ## [Unreleased]
 
+## [0.1.0-beta.2](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.2) - 2026-12-28
+
 ### Adicionado
 
 - Beta 2.9 exige o gate da Beta 2 antes da publicação manual, compara os
   hashes dos arquivos e valida atualização, downgrade e reinstalação a
   partir da Beta 1 em diretório isolado.
 
-- Beta 2 em validação para laboratório com Podman. O plano distingue
+- Rotação de referências de secrets em laboratório com Podman. O plano distingue
   `SECRET_ROTATION_PLAN`. O preparo explícito com `--secret-rotation` grava
   intenção v4, exige autorização e confirmação de aplicação separadas e
   permite encerrar uma revisão sem execução com `update close-rotation`.
@@ -23,6 +25,8 @@ versionamento usa SemVer com identificadores de pré-lançamento.
 
 ### Corrigido
 
+- O laboratório de substituição usa arquivo explícito no Podman 5.7 e exige
+  identidades preenchidas e distintas antes de validar a interrupção.
 - Beta 2.8 bloqueia novas rotações em serviços com mais de um vínculo de
   secret, mesmo que apenas uma identidade mude. Revisões antigas podem ser
   encerradas e candidatos já registrados mantêm a verificação e o rollback

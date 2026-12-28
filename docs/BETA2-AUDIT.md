@@ -1,9 +1,26 @@
-# Beta 2 source audit
+# Beta 2 release audit
 
-Scope: [#183](https://github.com/Orisema/Orisema-Infrastructure/issues/183)
-originally through [#195](https://github.com/Orisema/Orisema-Infrastructure/pull/195)
-at [2d1abaf](https://github.com/Orisema/Orisema-Infrastructure/commit/2d1abaf76a8e1d3be8895071ed58b8e58c525ade).
-Updated for the Beta 2.9 [release automation](BETA2-RELEASE-GATE.md#beta-29-automation). **Release authorization is pending.**
+The maintainer authorized [v0.1.0-beta.2](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.2)
+at [554103cb094a415fca6970ac79c7ab5cb4a3a661](https://github.com/Orisema/Orisema-Infrastructure/commit/554103cb094a415fca6970ac79c7ab5cb4a3a661).
+[Issue #183](https://github.com/Orisema/Orisema-Infrastructure/issues/183) records the decision and published hashes.
+
+[CI](https://github.com/Orisema/Orisema-Infrastructure/actions/runs/52361586462) passed all six jobs.
+After [the Podman 5.7 lab fix](https://github.com/Orisema/Orisema-Infrastructure/pull/203), the
+[verification run](https://github.com/Orisema/Orisema-Infrastructure/actions/runs/52361880957) and
+[publication run](https://github.com/Orisema/Orisema-Infrastructure/actions/runs/52362911277) passed all 14 source checks,
+including 229 tests across 16 packages in each suite and five rootless labs.
+The published archives matched both runs. The workflow verified the Cosign
+signature and GitHub attestations and rejected tampered inputs.
+
+| Linux target | SHA-256 of the published archive |
+| --- | --- |
+| AMD64 | `091bdd777b17dfeab6a0be65440645b569dfdc30e696a2a3211a12d24306b460` |
+| ARM64 | `dce658d53b278f1cd25bf26cb971e17fe8c1863e6409174d84251d1f4dcaf430` |
+
+Linux AMD64 passed authenticated upgrade from Beta 1, refusal of implicit
+downgrade, explicit downgrade, re-upgrade and uninstall in isolation.
+ARM64 was cross-built and inspected only. Keep a compatible recovery binary
+for every [v4 store](COMPATIBILITY.md#beta-2-store-compatibility).
 
 ## Single binding scope
 
@@ -59,7 +76,7 @@ replaying the mutation. There is no automatic cleanup or data recovery.
 | Previous unit recoverable | Lost acknowledgement and replacement preserve the stopped ID. Manual rollback restores the same ID. Neither a host crash nor data restoration is covered. |
 | Concurrent transitions and isolated runs | [Journal tests](../internal/operation/rotation_test.go) and five rootless modes must pass on the exact candidate. [PR #195 CI](https://github.com/Orisema/Orisema-Infrastructure/actions/runs/52309621671) covered the earlier PR head. The ordinary workflow does not run this entire matrix. |
 | Documentation and compatibility | Review [store compatibility](COMPATIBILITY.md#beta-2-store-compatibility), the inventory and the downgrade procedure at candidate freeze. |
-| Release decision | Record explicit maintainer authorization for the version and full SHA after the [release checks](BETA2-RELEASE-GATE.md). |
+| Release decision | The maintainer approved the exact tag and SHA after the [release checks](BETA2-RELEASE-GATE.md). |
 
 The audit adds no runtime command, manifest schema, journal migration,
 provider or release trigger.

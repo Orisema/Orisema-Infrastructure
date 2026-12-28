@@ -65,7 +65,7 @@ Execute sempre `go test ./...`, `go vet ./...` e `git diff --check`. Use
 mudança de Podman, secrets, backup, update, recovery ou SSH também deve passar
 no laboratório correspondente. Na Beta 2, os cinco modos do
 [laboratório de rotação](BETA2-ROTATION-LAB.md) são executados separadamente
-da CI comum. Siga os [critérios de liberação](BETA2-RELEASE-GATE.md).
+da CI comum. Na Beta 2.9, use a operação manual `verify` do workflow Release binaries na main para validar o SHA completo. Siga os [critérios de liberação](BETA2-RELEASE-GATE.md).
 
 Não substitua evidência faltante por expectativa. Registre versão do sistema,
 Podman, commit, comandos, códigos de saída e limpeza. Artefatos de CI são

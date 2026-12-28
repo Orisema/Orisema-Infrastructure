@@ -8,12 +8,29 @@ Proposed experimental target `v0.1.0-beta.2` for
 
 - [ ] Verify the [single binding scope](BETA2-AUDIT.md#single-binding-scope) on the candidate. Require the race lab to reject an unchanged second binding without an intent or runtime mutation.
 - [ ] Review the [store downgrade constraints](COMPATIBILITY.md#beta-2-store-compatibility). Keep a compatible CLI for every v4 store.
-- [ ] Review distribution automation before pushing any tag. The current
-  [release workflow](../.github/workflows/release.yml) accepts version tags,
-  has no Beta 2 issue mapping or Beta 2 source check and falls back to Alpha 9
-  for the previous version on a Beta 2 tag. Require the Beta 2 checks before
-  publication and select Beta 1 as the previous release in a separately
-  reviewed workflow change. Closing an incremental issue is insufficient.
+- [ ] Review the [release workflow](../.github/workflows/release.yml) and
+  protect main, release tags and workflow dispatch access. Direct Beta 2 tag
+  pushes and issue closures do not publish Beta 2 under this workflow.
+
+## Beta 2.9 automation
+
+Run **Release binaries** manually on main with the full lowercase
+`candidate_sha` and the default `verify` operation. The read-only job runs
+the source gate on Ubuntu 26.04 with rootless Podman and authenticates the
+published Beta 1 installer baseline at `f78cc1d218a3fe3b148263419db1d88d6b2b809c`.
+Review the six evidence files retained for 30 days and the CI for that SHA.
+Use `bash scripts/beta2-release-test.sh` on Linux AMD64 for offline regression
+tests. The fixtures simulate downloads, signatures and attestations.
+
+Only after the independent checks and recorded authorization below, dispatch
+again with the same SHA and `publish-v0.1.0-beta.2`. Dispatch is a maintainer
+action. The workflow cannot establish that a separate human reviewed the
+evidence. It repeats the gate, compares rebuilt checksum metadata to that run,
+checks remote main and creates a new tag. An existing tag blocks creation.
+A failure after tag creation or publication requires manual investigation.
+Do not retry by overwriting a release. The full authenticated installer
+cycle runs after publication, including both commit checks and a byte
+comparison after rejected downgrade and re-upgrade.
 
 ## Verify the exact candidate
 

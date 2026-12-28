@@ -3,7 +3,7 @@
 Scope: [#183](https://github.com/Orisema/Orisema-Infrastructure/issues/183)
 originally through [#195](https://github.com/Orisema/Orisema-Infrastructure/pull/195)
 at [2d1abaf](https://github.com/Orisema/Orisema-Infrastructure/commit/2d1abaf76a8e1d3be8895071ed58b8e58c525ade).
-Updated for the Beta 2.8 single-binding restriction. **Release authorization is pending.**
+Updated for the Beta 2.9 [release automation](BETA2-RELEASE-GATE.md#beta-29-automation). **Release authorization is pending.**
 
 ## Single binding scope
 

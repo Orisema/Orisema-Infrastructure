@@ -55,7 +55,8 @@ if [ "$1" = rename ] && [ -f "$ORISEMA_LAB_ROOT/fault" ]; then
   interrupt) exit 91 ;; # Rename succeeded but the acknowledgement was lost.
   replace)
    "$0" secret rm lab-new >/dev/null
-   "$0" secret create lab-new - < "$ORISEMA_LAB_ROOT/replacement" >/dev/null
+   # Podman 5.7 rejects "-" when stdin is a redirected regular file.
+   "$0" secret create lab-new "$ORISEMA_LAB_ROOT/replacement" >/dev/null
    exit 0 ;;
  esac
 fi
@@ -222,7 +223,8 @@ if [[ $mode == interrupt || $mode == replace ]]; then
  grep -q 'rotation interrupted' interrupted.txt
  if [[ $mode == replace ]]; then
   expected=create-candidate
-  [[ $(podman secret inspect lab-new --format '{{.ID}}') != "$original_secret" ]]
+  replacement_secret=$(podman secret inspect lab-new --format '{{.ID}}')
+  [[ -n $original_secret && -n $replacement_secret && $replacement_secret != "$original_secret" ]]
  fi
  cp "$j/$id.json" interrupted.json
  orisema operation diagnose --journal "$j" >diagnosis.txt

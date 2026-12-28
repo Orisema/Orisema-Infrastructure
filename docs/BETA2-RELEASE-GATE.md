@@ -1,14 +1,15 @@
 # Beta 2 release criteria
 
-Proposed experimental target `v0.1.0-beta.2` for
+Historical checklist for [v0.1.0-beta.2](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.2) under
 [#183](https://github.com/Orisema/Orisema-Infrastructure/issues/183).
-**Hold publication.** A passing technical check alone cannot authorize a tag.
+Publication and verification are [complete](BETA2-AUDIT.md). Do not repeat
+the publish operation for this tag. Technical checks alone cannot authorize a release.
 
 ## Before selecting a candidate
 
-- [ ] Verify the [single binding scope](BETA2-AUDIT.md#single-binding-scope) on the candidate. Require the race lab to reject an unchanged second binding without an intent or runtime mutation.
-- [ ] Review the [store downgrade constraints](COMPATIBILITY.md#beta-2-store-compatibility). Keep a compatible CLI for every v4 store.
-- [ ] Review the [release workflow](../.github/workflows/release.yml) and
+- [x] Verify the [single binding scope](BETA2-AUDIT.md#single-binding-scope) on the candidate. Require the race lab to reject an unchanged second binding without an intent or runtime mutation.
+- [x] Review the [store downgrade constraints](COMPATIBILITY.md#beta-2-store-compatibility). Keep a compatible CLI for every v4 store.
+- [x] Review the [release workflow](../.github/workflows/release.yml) and
   protect main, release tags and workflow dispatch access. Direct Beta 2 tag
   pushes and issue closures do not publish Beta 2 under this workflow.
 
@@ -64,13 +65,13 @@ A new package without tests therefore needs coverage before release.
 Only aggregate counts are retained in tests.txt and race.txt. Keep raw
 JSON and stderr private.
 
-- [ ] Require exit zero, the matching SHA in result.txt, all checks in
+- [x] Require exit zero, the matching SHA in result.txt, all checks in
   checks.txt, counts in tests.txt and race.txt, environment.txt and checksums.txt. A partial directory or a
   different commit requires a fresh run. Keep temporary logs, manifests,
   storage and labs private. Dispose of the isolated host after investigation.
-- [ ] Confirm remote CI on that SHA, including quickstarts, installer and
+- [x] Confirm remote CI on that SHA, including quickstarts, installer and
   Podman jobs. Review the actual checks, limitations and sanitized evidence.
-- [ ] Obtain explicit human approval naming version and SHA. Record the
+- [x] Obtain explicit human approval naming version and SHA. Record the
   decision separately from review of the implementation PR.
 
 ## Distribution and post-publication checks

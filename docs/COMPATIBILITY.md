@@ -235,8 +235,8 @@ source milestones, not separate binary releases.
 | Image v2 or public configuration v3 | Existing contracts remain supported. No automatic conversion to v4. |
 | Any v4 history, including REVIEW_CLOSED | Pre-v4 readers reject the shared store. Keep a v4-capable binary even after closure. |
 | Legacy v4 review without immutable image ID | Inspect and close the review, then prepare again. Authorization and apply are blocked. |
-| Admitted v4 execution | Use the current Beta 2 source. Beta 2.3 rejects execution evidence. A pending mutation requires diagnosis. |
-| Health, decision or rollback evidence | Beta 2.4 rejects these snapshots. Use the current source including probe validation. |
+| Admitted v4 execution | Use `v0.1.0-beta.2`. Beta 2.3 rejects execution evidence. A pending mutation requires diagnosis. |
+| Health, decision or rollback evidence | Beta 2.4 rejects these snapshots. Use `v0.1.0-beta.2` with probe validation. |
 
 Beta 2.6 and the source audit add no schema. For a binary downgrade,
 retain a compatible recovery binary and preserve the original journal

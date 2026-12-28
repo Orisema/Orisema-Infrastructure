@@ -9,8 +9,8 @@ Projeto comunitário para simplificar a implantação, atualização, diagnósti
 **Aviso:** o Orisema Infrastructure está em desenvolvimento experimental e não
 é recomendado para ambientes de produção.
 
-A Beta 2 está em validação no código-fonte. A rotação de uma referência
-Podman pode interromper o serviço. Use apenas em laboratório descartável.
+A Beta 2 permite trocar uma referência externa de secret em um serviço
+com um único vínculo Podman. A operação pode interromper o serviço. Use apenas em laboratório descartável.
 Consulte a [auditoria](docs/BETA2-AUDIT.md), a [matriz de testes](docs/BETA2-ROTATION-LAB.md)
 e os [critérios de liberação](docs/BETA2-RELEASE-GATE.md).
 
@@ -74,7 +74,7 @@ go build -o orisema ./cmd/orisema
 ./orisema version
 ```
 
-O [pré-release v0.1.0-beta.1](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.1)
+O [pré-release v0.1.0-beta.2](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.2)
 distribui binários para Linux AMD64 e Linux ARM64. Podman
 em Linux é o único runtime suportado inicialmente; Docker, Windows e macOS não
 têm suporte oficial nesta etapa. Consulte as diferenças entre alvos compilados

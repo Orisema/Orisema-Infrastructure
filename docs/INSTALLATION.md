@@ -4,10 +4,10 @@ Orisema Infrastructure is **experimental software and is not recommended for
 production environments**.
 
 Release archives let Linux users run Orisema without installing Go. The examples
-below use the [Beta 1 release](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.1).
-See the [Beta 1 audit](BETA1-AUDIT.md) for publication evidence.
+below use the [Beta 2 release](https://github.com/Orisema/Orisema-Infrastructure/releases/tag/v0.1.0-beta.2).
+See the [Beta 2 audit](BETA2-AUDIT.md) for publication evidence.
 
-Beta 2 secret rotation is under [source review](BETA2-AUDIT.md).
+Beta 2 supports [single-binding Podman rotation](CLI.md#secret-rotation-review) in a disposable lab.
 Beta 1 cannot read a journal containing v4 records, even closed reviews.
 Before downgrading, keep the original store intact and a compatible recovery
 binary available. See [store compatibility](COMPATIBILITY.md#beta-2-store-compatibility).
@@ -30,41 +30,25 @@ distribution, kernel, Podman version or ARM64 machine has been tested.
 Select the release version and your architecture (`amd64` or `arm64`):
 
 ```sh
-version=v0.1.0-beta.1
+set -eu
+version=v0.1.0-beta.2
 arch=amd64
 curl -fLO "https://github.com/Orisema/Orisema-Infrastructure/releases/download/${version}/orisema_linux_${arch}.tar.gz"
 curl -fLO "https://github.com/Orisema/Orisema-Infrastructure/releases/download/${version}/checksums.txt"
-grep " orisema_linux_${arch}.tar.gz$" checksums.txt | sha256sum --check
-```
-
-Do not install the archive if checksum verification fails. Alpha 8 and older
-have SHA-256 only. Beginning with Alpha 9, the release workflow is designed to
-publish `checksums.txt.sigstore.json`, authenticate the checksum metadata with
-Sigstore and create GitHub artifact attestations. The Alpha 9 instructions will
-require those checks rather than silently falling back to an unsigned checksum.
-
-The Alpha 9+ manual verification contract is:
-
-```sh
 curl -fLO "https://github.com/Orisema/Orisema-Infrastructure/releases/download/${version}/checksums.txt.sigstore.json"
 cosign verify-blob checksums.txt \
   --bundle checksums.txt.sigstore.json \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
   --certificate-identity-regexp '^https://github.com/Orisema/Orisema-Infrastructure/.github/workflows/release.yml@refs/(heads/main|tags/v[0-9].*)$'
 grep " orisema_linux_${arch}.tar.gz$" checksums.txt | sha256sum --check
+gh attestation verify checksums.txt --repo Orisema/Orisema-Infrastructure
 gh attestation verify "orisema_linux_${arch}.tar.gz" \
   --repo Orisema/Orisema-Infrastructure
 ```
 
-This verification is online and requires current Cosign and GitHub CLI
-versions. It is not a guarantee attached retroactively to Alpha 8.
-
-Alpha 10 retains this trust path and adds a release gate that
-downloads the published assets again, rejects altered signature/checksum/
-attestation inputs and exercises authenticated Alpha 9 -> Alpha 10 upgrade,
-blocked implicit downgrade, explicit downgrade and uninstall. See the
-[reproducible gate](ALPHA10-RELEASE-GATE.md). Its successful evidence is in the
-[Alpha 10 audit](ALPHA10-AUDIT.md).
+Stop on any failure. Verification requires online access, Cosign and an
+authenticated GitHub CLI. See the [release audit](BETA2-AUDIT.md) for the
+tested upgrade and downgrade paths.
 
 Extract and inspect the binary before installing it:
 
@@ -86,7 +70,7 @@ the release tag so the reviewed script and requested binary version remain
 aligned:
 
 ```sh
-version=v0.1.0-beta.1
+version=v0.1.0-beta.2
 curl -fSLO "https://raw.githubusercontent.com/Orisema/Orisema-Infrastructure/${version}/install.sh"
 less install.sh
 sh install.sh --version "$version" --user

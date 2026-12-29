@@ -79,3 +79,22 @@ manualmente. Aplique apenas a recuperação explicitamente suportada após
 revalidar identidade/ownership. Backup do Orisema não é backup de banco ou
 volume: restaure dados da aplicação com procedimento próprio.
 
+
+## Sincronização da Wiki
+
+O [workflow da Wiki](../.github/workflows/sync-wiki.yml) usa o token temporário
+do GitHub Actions. O checkout da documentação não persiste credenciais. No PR,
+o job `preview` lê a branch `master` da Wiki, gera as páginas duas vezes e
+confere que a árvore é estável e que `Home.md` permanece intacta.
+
+Na `main`, o job `sync` recebe `contents: write` e o checkout da Wiki configura
+a autenticação do Git até a limpeza do job. Não é necessário configurar
+`WIKI_PUSH_TOKEN`. A sincronização preserva a página inicial e publica somente
+quando há diferenças. Um push concorrente pode impedir a atualização.
+
+Após o merge, confira o passo `Publish changes` e compare a página atualizada
+e a navegação na [Wiki](https://github.com/Orisema/Orisema-Infrastructure/wiki)
+com a fonte. Para repetir, use `Run workflow` em `Sync documentation to Wiki`
+na branch `main`. Se houver recusa de acesso, confira se a Wiki está habilitada,
+se a branch ainda é `master` e se a política de Actions permite escrita de
+conteúdo. Não force o push nem imprima credenciais durante o diagnóstico.
